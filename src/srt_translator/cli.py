@@ -8,11 +8,21 @@ from typing import Annotated
 import typer
 from rich.console import Console
 from rich.markup import escape
+from rich.progress import (
+    BarColumn,
+    DownloadColumn,
+    Progress,
+    TaskID,
+    TextColumn,
+    TimeRemainingColumn,
+    TransferSpeedColumn,
+)
 from rich.table import Table
 from rich.text import Text
 
 from srt_translator.errors import ConfigError, SrtTranslatorError
 from srt_translator.media import MediaStreams, probe_media
+from srt_translator.models import ModelRoute
 
 EXIT_FAILURE = 1
 EXIT_USAGE = 2
@@ -56,6 +66,74 @@ def handle_errors() -> Iterator[None]:
     except KeyboardInterrupt:
         err_console.print("Interrupted.")
         raise typer.Exit(EXIT_INTERRUPTED) from None
+
+
+class RichDownloadProgress:
+    """Shows model downloads as a progress bar on a terminal, or as one plain line per download otherwise."""
+
+    def __init__(self, output: Console) -> None:
+        """Create the progress display.
+
+        Args:
+            output: Where to draw the progress.
+        """
+        self._console = output
+        self._progress: Progress | None = None
+        self._task: TaskID | None = None
+
+    def start(self, description: str, total: int | None) -> None:
+        """Show that a download starts.
+
+        Args:
+            description: What is downloaded.
+            total: Expected size in bytes, or ``None`` if unknown.
+        """
+        if not self._console.is_terminal:
+            self._console.print(Text(f"{description}..."), soft_wrap=True)
+            return
+        self._progress = Progress(
+            TextColumn("{task.description}"),
+            BarColumn(),
+            DownloadColumn(),
+            TransferSpeedColumn(),
+            TimeRemainingColumn(),
+            console=self._console,
+        )
+        self._task = self._progress.add_task(escape(description), total=total)
+        self._progress.start()
+
+    def advance(self, amount: int) -> None:
+        """Show that more bytes arrived.
+
+        Args:
+            amount: Number of bytes received since the last call.
+        """
+        if self._progress is not None and self._task is not None:
+            self._progress.advance(self._task, amount)
+
+    def finish(self) -> None:
+        """Stop showing the current download."""
+        if self._progress is not None:
+            self._progress.stop()
+        self._progress = None
+        self._task = None
+
+
+def report_route(route: ModelRoute) -> None:
+    """Warn on stderr when translation pivots through another language.
+
+    Args:
+        route: The packages used to translate.
+    """
+    if route.pivot is not None:
+        source, target = route.hops[0].source, route.hops[-1].target
+        err_console.print(
+            Text(
+                f"Warning: no direct {source}->{target} model exists; translating through {route.pivot} ({route}). "
+                "Quality may be lower."
+            ),
+            soft_wrap=True,
+        )
 
 
 def _not_implemented(command: str, inputs: list[Path]) -> None:

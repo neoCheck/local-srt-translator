@@ -1,5 +1,6 @@
 """Tests for the command-line interface."""
 
+import io
 import runpy
 import sys
 from pathlib import Path
@@ -12,6 +13,7 @@ from typer.testing import CliRunner
 from srt_translator import cli
 from srt_translator.errors import ConfigError, OutputError
 from srt_translator.media import MediaStreams, SubtitleStreamInfo
+from srt_translator.models import LanguagePair, ModelRoute
 
 runner = CliRunner()
 
@@ -171,3 +173,53 @@ def test_long_error_messages_are_not_wrapped(capsys: pytest.CaptureFixture[str])
         raise OutputError(message)
 
     assert message in capsys.readouterr().err
+
+
+def test_download_progress_prints_plain_lines_without_a_terminal() -> None:
+    """When output is not a terminal, each download is announced on one line, without a progress bar."""
+    output = io.StringIO()
+    progress = cli.RichDownloadProgress(Console(file=output, force_terminal=False, width=200))
+
+    progress.start("Downloading the [en->fr] translation model", 1000)
+    progress.advance(1000)
+    progress.finish()
+
+    assert output.getvalue() == "Downloading the [en->fr] translation model...\n"
+
+
+def test_download_progress_draws_a_bar_on_a_terminal() -> None:
+    """On a terminal, the download is shown as a progress bar with its size, and stops when finished."""
+    output = io.StringIO()
+    progress = cli.RichDownloadProgress(Console(file=output, force_terminal=True, width=120, legacy_windows=False))
+
+    progress.start("Downloading the [en->fr] translation model", 2_000_000)
+    progress.advance(2_000_000)
+    progress.finish()
+    progress.advance(1)
+    progress.finish()
+
+    text = output.getvalue()
+    assert "Downloading the [en->fr] translation model" in text
+    assert "2.0/2.0 MB" in text
+
+
+@pytest.mark.parametrize(
+    ("route", "warning"),
+    [
+        (ModelRoute((LanguagePair("en", "fr"),)), ""),
+        (
+            ModelRoute((LanguagePair("de", "en"), LanguagePair("en", "fr"))),
+            "Warning: no direct de->fr model exists; translating through en (de->en->fr). Quality may be lower.\n",
+        ),
+    ],
+)
+def test_report_route_warns_about_pivots(
+    route: ModelRoute, warning: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Pivoting through English is reported on stderr; a direct route prints nothing."""
+    monkeypatch.setattr(cli, "err_console", Console(stderr=True, width=80, legacy_windows=False))
+
+    cli.report_route(route)
+
+    captured = capsys.readouterr()
+    assert (captured.out, captured.err) == ("", warning)

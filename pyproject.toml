@@ -100,6 +100,11 @@ enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool", "po
 module = ["srt"]
 ignore_missing_imports = true
 
+[[tool.mypy.overrides]]
+# argostranslate ships no type information; src/ uses it only through the typed ArgosLibrary adapter in models.py.
+module = ["argostranslate.*"]
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = ["--strict-markers", "--strict-config", "-ra", "-m", "not integration"]
