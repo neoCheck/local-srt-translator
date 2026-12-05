@@ -12,23 +12,65 @@
 
 ## Decisions
 
-These decisions were agreed with the maintainer and take precedence over anything else in this plan:
+These decisions were agreed with the maintainer and take precedence over anything else in this plan.
+
+### Platform and dependencies
 
 | Topic | Decision |
 | --- | --- |
 | Local translation engine | Call `argostranslate` directly in-process. Do **not** run a LibreTranslate server (no Uvicorn/waitress, no background thread, no port). |
 | Remote translation | `--endpoint URL` switches to the LibreTranslate HTTP API (`POST /translate`) via `httpx`. The CLI never starts or stops that service. |
-| Python version | `requires-python = ">=3.13"`. Update `.python-version` accordingly. The spike must confirm wheels exist for PyAV, argostranslate, ctranslate2, sentencepiece, and stanza on 3.13+ for all target OSes. |
-| Dependencies | The local translation stack (argostranslate and its transitive dependencies) is a **required** dependency, not an extra. |
-| Supported OSes | Linux, macOS, and Windows, all tested in CI. |
+| Python version | `requires-python = ">=3.13"`. Update `.python-version` to `3.13`. CI tests 3.13 and 3.14. |
+| Dependencies | The local translation stack (argostranslate and its transitive dependencies, including stanza → torch) is a **required** dependency, not an extra. |
+| Dependency constraints | Lower bounds (and upper bounds on major versions where sensible, e.g. `argostranslate>=1.11,<2`) in `pyproject.toml`; exact versions live in the committed `uv.lock`. No `==` pins. Declare every directly imported package (`av`, `srt`, `httpx`, `typer`, `rich`, `platformdirs`, `argostranslate`) explicitly; do not rely on transitive dependencies. |
+| PyTorch | Use the CPU-only PyTorch index via `[tool.uv.sources]` / `[[tool.uv.index]]` (explicit index, `torch` only) so `uv` installs do not pull CUDA libraries. Document in the README that `pip install` users get the default PyPI torch (several GB on Linux) and how to use the CPU index with pip. |
+| Device | CPU only. No `--device` option. |
+| Supported OSes | Linux (x86_64), macOS on **Apple Silicon only** (torch has no Intel macOS wheels), and Windows (x86_64). All tested in CI. Classifiers and README must reflect the Apple Silicon restriction. |
+| Cross-OS verification | The spike runs on Linux. macOS/Windows compatibility is checked by inspecting wheel tags and running `uv pip compile --python-platform <triple>` for each target; runtime confirmation is deferred to the CI matrix and recorded as such in `docs/spike-notes.md`. |
+
+### Behaviour
+
+| Topic | Decision |
+| --- | --- |
 | Embedded subtitle codecs | SubRip (`subrip`) only. Every other codec (ASS/SSA, mov_text, WebVTT, PGS, VobSub, DVB, …) is rejected with a clear error before any output is written. |
+| Subtitle extraction | Read **raw packets** (`container.demux(stream)`); take `bytes(packet)` as UTF-8 cue text and compute start/end from `pts`/`duration` × `time_base`. Do **not** decode through FFmpeg (that converts text to ASS markup). |
+| Stream selection | Auto-select only non-forced `subrip` streams. If exactly one candidate exists, use it. Otherwise prefer those whose language tag matches `--source-language` (ISO 639-1 and both 639-2 B/T codes, e.g. `en`/`eng`, `fr`/`fre`/`fra`); among matches prefer non-hearing-impaired (SDH), then lowest stream index. Log which stream was chosen. If several candidates exist and none matches, fail for that file listing the streams. Forced streams are selectable only via `--subtitle-stream`. |
+| Streams command | `srt-translator streams FILE...` lists subtitle streams: index, codec, language, title, forced/SDH flags, and whether the stream is supported. |
 | Multiple inputs | Keep support for multiple input files per invocation: `srt-translator media a.mkv b.mkv`. |
-| Default output | `<stem>-<target-lang>.srt` next to each input (e.g. `movie-fr.srt`). `--output` is only allowed with a single input. |
-| Batching | Translate cues in batches (a list of `q` values per HTTP request; batched calls for Argos) instead of one call per cue. |
-| Progress | Show a progress bar (e.g. `rich.progress`, which Typer already depends on) instead of printing each cue index. |
-| Music / formatting cues | Keep the current behaviour: cues containing `♪` are left untranslated; inline tags such as `<i>…</i>` are stripped before translation and restored afterwards where possible. |
+| Default output | `<stem>-<target-lang>.srt` next to each input (e.g. `movie-fr.srt`). `--output` is only allowed with a single input; `--output-dir DIR` writes `<stem>-<target-lang>.srt` into `DIR`. `--output` and `--output-dir` are mutually exclusive. |
+| Output clashes | Before translating anything, detect inputs that map to the same output (e.g. `a.mkv` and `a.mp4`) or outputs equal to an input path. Exit non-zero listing the conflicts; `--force` does not override in-run clashes. |
+| Extracted source | Media inputs are extracted in memory only (no intermediate file). `--keep-source` additionally writes `<stem>-<source-lang>.srt`. |
+| Input encoding | `srt` inputs default to UTF-8 (BOM-aware). `--encoding NAME` overrides it. On a decode error, fail with a message suggesting `--encoding` (e.g. `cp1252`). No auto-detection. |
+| Output format | UTF-8 without BOM, LF line endings on every OS. |
+| Batching | Remote mode: send a list of `q` values per request, bounded by both `--batch-size` (default 32 cues) and `--max-chars` (default 2000 characters). A single cue exceeding `--max-chars` is sent alone; server rejections are reported clearly. Local mode: `ArgosTranslator.translate_batch` loops over argostranslate's single-string `translate()` (argostranslate has no public batch API). |
+| Remote timeouts and retries | `--timeout` default 60 s read, 10 s connect. Retry HTTP 429, 5xx, timeouts, and connection errors up to `--retries` (default 3) with exponential backoff, honouring `Retry-After`. Other 4xx fail immediately. |
+| Language pairs | Allow Argos pivoting through English (e.g. `de → en → fr`): install both packages if needed and tell the user quality may be lower. |
+| Multiline cues | Lines starting with a dialogue dash (`-`) are translated separately, one per speaker, keeping the dash. Other multiline cues are joined with a space, translated, then re-wrapped to the original line count at word boundaries. |
+| Music / formatting cues | Cues containing `♪` or `♫` are copied unchanged. Inline HTML-style tags (`<i>`, `<b>`, `<u>`, `<font …>`) are stripped before translation; if the whole cue (or dialogue line) was wrapped in a single tag it is re-wrapped afterwards, otherwise inner formatting is lost (documented). ASS override tags (`{\…}`) are stripped; leading ones (e.g. `{\an8}`) are re-prepended to the translated text, inner ones are dropped (documented). Formatting-only or empty cues are copied unchanged and not sent for translation. |
+| Progress | Show a `rich.progress` bar only when stdout is a TTY; otherwise print plain summary lines. `--quiet` suppresses everything except errors. |
+| Exit codes | `0` success, `1` one or more files failed, `2` usage/configuration error (Typer default), `130` on Ctrl-C. |
+| Locked output (Windows) | If `os.replace` fails because the target is in use, fail that file with "output is in use, close it and retry", delete the temporary file, continue with other inputs, and exit `1`. |
+| Configuration | CLI options and `SRT_TRANSLATOR_*` environment variables only (via Typer `envvar=`). **No `.env` file support** and no `.env.example`. Precedence: CLI option > environment variable > default. |
+
+### Models and storage
+
+| Topic | Decision |
+| --- | --- |
+| Model directory | All model data lives under one directory: default per-user data dir via `platformdirs`, overridden by `--models-dir` / `SRT_TRANSLATOR_MODELS_DIR`. |
+| Other library caches | The spike identifies every cache/data directory and environment variable used by argostranslate, stanza, spacy, and minisbd (packages dir, package index cache, sentence-splitter models, …). All are redirected under the model directory so that, after the first download, translation works fully offline. |
+| Import order | The environment variables above are set **before** `argostranslate` is first imported (lazy import inside `translation.py`), because argostranslate reads its settings at import time. |
+| Model download | Fetch the package index, download the `.argosmodel` file with `httpx` and a `rich` progress bar, verify it, then install it with `argostranslate.package.install_from_path()`. Do not use `Package.download()` (it has no progress callback). |
+
+### Testing, CI, and release
+
+| Topic | Decision |
+| --- | --- |
+| Media fixtures | Commit tiny synthetic media fixtures (a few KB each) under `tests/fixtures/`. They are generated once by a committed dev script (`scripts/make_fixtures.py`) that may call `ffmpeg`/`mkvmerge`; this script is outside `src/` and excluded from the no-subprocess rule. Document the fixtures and their provenance in `tests/fixtures/README.md`. |
+| Integration test | The real Argos `en → fr` test runs in CI on one job per OS (latest supported Python), with the model directory cached. Skipped by default locally. |
+| CI matrix | `ubuntu-latest`, `macos-latest` (arm64), `windows-latest` × Python 3.13 and 3.14. |
+| Release workflow | Prepare `.github/workflows/release.yml` triggered only by `v*` tags, using PyPI trusted publishing, with a `TODO` to configure the trusted publisher. Do not create tags or releases. |
 | License | MIT. |
-| Scope of this run | Phases 1–5. Do **not** tag, publish a GitHub release, or publish to PyPI; leave that to the maintainer. Workflow files for releases may be prepared but not triggered. |
+| Scope of this run | Phases 1–5. Do **not** tag, publish a GitHub release, or publish to PyPI; leave that to the maintainer. |
 | Metadata | Use clearly marked `TODO` placeholders for the repository URL, issue tracker, documentation URL, and maintainer name/email. |
 
 ## Commit Workflow (mandatory)
@@ -41,7 +83,7 @@ The implementing agent must make **many small, local commits** so the maintainer
 - Do not mix unrelated changes in one commit (e.g. a refactor plus a new feature, or code plus unrelated docs).
 - Record spike findings (supported wheels, codec behaviour, API notes) in a committed file such as `docs/spike-notes.md`.
 - Commit locally only. **Do not push**, tag, or publish.
-- Do not commit generated artefacts, downloaded translation models, `.venv`, `.idea`, or caches.
+- Do not commit generated artefacts, downloaded translation models, `.venv`, `.idea`, or caches. The small synthetic media fixtures in `tests/fixtures/` are the only exception.
 
 ## Current State
 
@@ -58,42 +100,47 @@ The implementing agent must make **many small, local commits** so the maintainer
 
 ## Product Scope
 
-Support both workflows explicitly:
+Support these commands explicitly:
 
 ```text
 srt-translator srt input.srt [more.srt ...]
 srt-translator media input.mkv [more.mkv ...]
+srt-translator streams input.mkv [more.mkv ...]
 ```
 
 - `srt`: translates one or more standalone SRT files.
 - `media`: selects a SubRip subtitle stream from each media file, extracts its cues in Python, then translates them.
+- `streams`: lists the subtitle streams of each media file and whether they are supported.
 - `--subtitle-stream` overrides stream selection for media files.
 - Source and target languages are configurable; English to French remains the default.
 - Translate locally with Argos Translate by default. `--endpoint` selects a separately managed LibreTranslate-compatible service instead.
 
 ## Phase 1: Remove Process and Docker Dependencies
 
-This phase has the highest priority. Do not keep `subprocess.run`, shell-outs, `ffmpeg-python`, or any other wrapper that runs FFmpeg/FFprobe as a child process.
+This phase has the highest priority. Do not keep `subprocess.run`, shell-outs, `ffmpeg-python`, or any other wrapper that runs FFmpeg/FFprobe as a child process in application code.
 
 1. Run a small compatibility spike before the main refactor, and record the results in `docs/spike-notes.md`:
 
-   - Confirm PyAV, argostranslate, and their native dependencies install from wheels on Python 3.13+ for Linux, macOS, and Windows.
-   - Verify that PyAV can enumerate streams and demux/decode `subrip` subtitle streams, and identify how cue start/end times and text are exposed (packet/subtitle PTS, duration, time base, ASS-formatted text vs raw text).
-   - Verify the argostranslate Python API for installing language packages into a custom directory, loading `en → fr`, and translating batches of strings.
-   - Confirm that argostranslate (and stanza, if used for sentence splitting) do not spawn subprocesses or require network access after models are installed.
+   - Check wheel availability on Python 3.13 and 3.14 for PyAV, argostranslate, ctranslate2, sentencepiece, stanza, torch, spacy, and minisbd/onnxruntime, and run `uv pip compile --python-platform` for `x86_64-unknown-linux-gnu`, `aarch64-apple-darwin`, and `x86_64-pc-windows-msvc`. Note that runtime confirmation on macOS/Windows comes from CI.
+   - Confirm the CPU-only torch index works with `uv` on all three targets, and record the resulting install size on Linux.
+   - Verify that PyAV can enumerate streams and expose codec name, language tag, title, and forced/hearing-impaired disposition, and that demuxed `subrip` packets give the raw SRT text and correct timing (`pts`, `duration`, `time_base`).
+   - Verify the argostranslate Python API for: reading the package index, installing a downloaded `.argosmodel` with `install_from_path`, loading `en → fr`, pivoting (e.g. `de → en → fr`), and translating strings.
+   - List every directory and environment variable used by argostranslate, stanza, spacy, and minisbd for models and caches, and how to redirect each under the model directory.
+   - Confirm that, once models are installed, translation needs no network access and spawns no subprocesses.
 
 2. Replace FFprobe stream discovery with PyAV (`media.py`):
 
    - Open the media file with `av.open()` and inspect `container.streams.subtitles`.
-   - Consider only non-forced `subrip` streams. Prefer the stream whose language tag matches `--source-language` (accept both ISO 639-1 and 639-2 codes, e.g. `en`/`eng`). If there is a single candidate, use it.
+   - Apply the stream selection rules from [Decisions](#behaviour).
    - Safely handle missing metadata, language tags, and disposition information.
-   - `--subtitle-stream N` selects the container stream index exactly. Reject it if that stream is not a subtitle stream, or not `subrip`.
-   - If no suitable stream exists, list the available subtitle streams (index, codec, language, forced flag) in the error message.
+   - `--subtitle-stream N` selects the container stream index exactly (including forced streams). Reject it if that stream is not a subtitle stream, or not `subrip`.
+   - If no suitable stream exists, list the available subtitle streams (index, codec, language, title, forced/SDH flags) in the error message.
+   - Implement the `streams` command on top of the same discovery code.
 
-3. Replace FFmpeg subtitle extraction with PyAV and a structured SRT library:
+3. Replace FFmpeg subtitle extraction with PyAV packet demuxing and a structured SRT library:
 
-   - Demux and decode the selected stream in-process.
-   - Convert decoded cue timing and text into structured subtitle objects (e.g. the `srt` package's `Subtitle`), then serialise them as SRT without an intermediate FFmpeg-generated file.
+   - Demux the selected stream's packets in-process; do not decode them.
+   - Convert each packet's text and timing into structured subtitle objects (the `srt` package's `Subtitle`), without an intermediate file.
    - Preserve cue ordering, multiline text, inline formatting, speaker labels, and music markers.
    - Reject non-SubRip codecs (bitmap codecs such as PGS/VobSub, and text codecs such as ASS, mov_text, and WebVTT) with an explicit, actionable error before any output is written. OCR and other codecs are out of scope.
 
@@ -105,11 +152,13 @@ This phase has the highest priority. Do not keep `subprocess.run`, shell-outs, `
 
 5. Translate locally in-process with Argos Translate (`translation.py`):
 
-   - Add `argostranslate` as a pinned, required dependency. Do **not** depend on the `libretranslate` package, and do not start any HTTP server.
-   - Define a small `Translator` protocol (e.g. `translate_batch(texts: list[str]) -> list[str]`) with two implementations: `ArgosTranslator` (the default) and `LibreTranslateHttpTranslator` (used when `--endpoint` is given).
-   - Store models in a per-user application data directory (e.g. via `platformdirs`), so they are reused across runs. Allow an override with `--models-dir` / an environment variable. Make sure argostranslate's own package directory settings point there before argostranslate is imported or used.
-   - On first use, download and install the required language package only if it is missing. Report download progress and failures clearly, and exit non-zero on failure.
-   - Fail fast with a clear message if the requested language pair is not available.
+   - Add `argostranslate` as a required dependency (lower-bounded, see [Decisions](#platform-and-dependencies)). Do **not** depend on the `libretranslate` package, and do not start any HTTP server.
+   - Configure the CPU-only torch index for `uv`.
+   - Define a small `Translator` protocol (e.g. `translate_batch(texts: list[str]) -> list[str]`) with two implementations: `ArgosTranslator` (the default, looping over `translate()`) and `LibreTranslateHttpTranslator` (used when `--endpoint` is given).
+   - Store all models and library caches under the model directory (see [Models and storage](#models-and-storage)), set the relevant environment variables before argostranslate is imported, and reuse them across runs.
+   - On first use, download the required language package(s) only if missing, with `httpx` and a progress bar, then install with `install_from_path`. Report failures clearly and exit non-zero.
+   - Support pivoting through English when no direct package exists, and tell the user.
+   - Fail fast with a clear message if the requested language pair is not available, even via pivot.
 
 6. Define the end-user command and dependency model:
 
@@ -119,7 +168,7 @@ This phase has the highest priority. Do not keep `subprocess.run`, shell-outs, `
    ```
 
    - The package must install all Python-level requirements.
-   - Document any OS-level shared-library requirements for PyAV/ctranslate2 where wheels are not available, with platform-specific instructions.
+   - Document any OS-level shared-library requirements for PyAV/ctranslate2/torch, with platform-specific instructions.
    - A normal run must not require a LibreTranslate server, Docker, FFmpeg, or an FFprobe executable. The only network access needed is the one-time model download.
 
 ## Phase 2: Repair Packaging and CLI
@@ -135,82 +184,93 @@ This phase has the highest priority. Do not keep `subprocess.run`, shell-outs, `
      srt_io.py
      media.py
      translation.py
+     models.py
+     text.py        # tag stripping/restoring, music detection, multiline handling
    ```
 
 2. Point `[project.scripts]` in `pyproject.toml` to the real Typer application (e.g. `srt_translator.cli:app`).
 3. Delete `translate_en_to_fr.py` once its behaviour has been ported.
 4. Verify that `uv run srt-translator --help` and `uv run python -m srt_translator --help` run the real CLI.
 5. Keep top-level repository files limited to configuration, documentation, and project tooling.
-6. Set `requires-python = ">=3.13"`, update `.python-version`, and regenerate `uv.lock`.
+6. Set `requires-python = ">=3.13"`, update `.python-version` to `3.13`, and regenerate `uv.lock`.
 
 ## Phase 3: Make Translation Reliable
 
-1. Replace the manual `"\n\n"` subtitle splitting with a robust SRT parser and serialiser (e.g. the `srt` package). Handle a UTF-8 BOM, CRLF line endings, and blank or malformed cues gracefully.
+1. Replace the manual `"\n\n"` subtitle splitting with a robust SRT parser and serialiser (the `srt` package). Handle a UTF-8 BOM, CRLF line endings, `--encoding`, and blank or malformed cues gracefully. Always write UTF-8 without BOM, with LF line endings.
 2. Preserve timings, multiline cues, inline formatting, speaker labels, and music markers.
-3. Configure translation behaviour through CLI options and environment variables (prefix `SRT_TRANSLATOR_`):
+3. Configure translation behaviour through CLI options and environment variables (prefix `SRT_TRANSLATOR_`, e.g. `SRT_TRANSLATOR_ENDPOINT`):
 
    ```text
    --endpoint             Remote LibreTranslate-compatible URL (disables local Argos)
-   --api-key              Optional API key for --endpoint
+   --api-key              Optional API key for --endpoint (sent in the JSON body; never logged)
    --source-language      Default: en
    --target-language      Default: fr
-   --timeout              HTTP timeout in seconds (remote mode)
-   --batch-size           Cues per translation batch
+   --timeout              HTTP read timeout in seconds, remote mode (default: 60; connect: 10)
+   --retries              Remote retry attempts for transient errors (default: 3)
+   --batch-size           Cues per translation batch (default: 32)
+   --max-chars            Max characters per remote request (default: 2000)
    --output               Only valid with a single input
+   --output-dir           Directory for outputs (exclusive with --output)
    --force                Overwrite existing output
+   --encoding             Input SRT encoding (default: utf-8)
+   --keep-source          Media only: also write the extracted source SRT
    --subtitle-stream      Media only: exact container stream index
-   --models-dir           Argos model storage directory
+   --models-dir           Model and cache storage directory
+   --quiet                Only print errors
    ```
 
-   Precedence: CLI option > environment variable > default.
+   Precedence: CLI option > environment variable > default. No `.env` file is read.
 
-4. Use bounded HTTP connect/read timeouts in remote mode, never `timeout=None`.
+4. Use bounded HTTP connect/read timeouts in remote mode, never `timeout=None`. Retry transient failures as described in [Decisions](#behaviour).
 5. Treat non-success HTTP responses, invalid response payloads, mismatched batch result counts, connection failures, and Argos errors as actionable errors with non-zero exits. Never silently substitute `""`.
-6. Translate cues in batches of `--batch-size`. Show a progress bar per input file, with an overall summary (files, cues, duration).
-7. Do not write incomplete output files if translation fails. Write to a temporary file in the destination directory, then atomically replace the target (`os.replace`) only after all cues succeed. Clean up temporary files on failure and on Ctrl-C.
-8. Music and formatting behaviour (keep the current semantics, and document them in the README):
-   - Cues containing `♪` are copied unchanged.
-   - Inline tags (`<i>`, `<b>`, `<u>`, `<font …>`) are stripped before translation. If the whole cue was wrapped in a single tag, it is re-wrapped after translation; otherwise the translated plain text is used and the loss of inner formatting is documented.
-   - Formatting-only or empty cues are copied unchanged and are not sent for translation.
+6. Translate cues in batches bounded by `--batch-size` and, in remote mode, `--max-chars`. Show a progress bar per input file on a TTY, with an overall summary (files, cues, duration).
+7. Do not write incomplete output files if translation fails. Write to a temporary file in the destination directory, then atomically replace the target (`os.replace`) only after all cues succeed. Clean up temporary files on failure and on Ctrl-C. Handle a locked target on Windows as described in [Decisions](#behaviour).
+8. Music, formatting, and multiline behaviour follow [Decisions](#behaviour). Document it in the README, including what formatting can be lost.
 9. Refuse to overwrite existing output by default; require `--force` to replace it.
-10. With multiple inputs, process each file independently. Report every failure, continue with the remaining files, and exit non-zero if any file failed.
+10. Detect output clashes across all inputs before any translation starts.
+11. With multiple inputs, process each file independently. Report every failure, continue with the remaining files, and exit `1` if any file failed.
 
 ## Phase 4: Tests and Quality Controls
 
 1. Add `pytest` and test fixtures as development dependencies (`[dependency-groups] dev`).
 2. Cover:
 
-   - SRT parsing and serialisation, including BOM and CRLF files.
-   - Multiline cues.
-   - Formatting, music, and empty-cue preservation.
-   - Batching, including partial final batches and mismatched result counts.
-   - Remote HTTP translation: success, HTTP error, timeout, connection error, and malformed payloads (use `httpx.MockTransport` or `respx`).
-   - Argos translator: model-missing, install failure, and unsupported-language paths (use fakes, with no real downloads in unit tests).
-   - PyAV stream discovery with missing metadata, multiple language streams, forced streams, and `--subtitle-stream` overrides.
-   - SubRip extraction, and clear rejection of non-SubRip and bitmap streams.
-   - Temporary-file cleanup, output-file conflicts, and `--force`.
-   - Multiple inputs with one failing file.
+   - SRT parsing and serialisation, including BOM, CRLF, and non-UTF-8 input with and without `--encoding`.
+   - LF/UTF-8 output on every OS.
+   - Multiline cues: dialogue-dash lines, joined-and-rewrapped lines.
+   - Formatting (HTML-style and ASS override tags), music (`♪`, `♫`), and empty-cue preservation.
+   - Batching, including partial final batches, the `--max-chars` cap, oversized single cues, and mismatched result counts.
+   - Remote HTTP translation: success, HTTP error, timeout, connection error, malformed payloads, retries with backoff and `Retry-After` (use `httpx.MockTransport` or `respx`; no real sleeps).
+   - Argos translator: model-missing, download/install failure, pivoting, and unsupported-language paths (use fakes, with no real downloads in unit tests).
+   - Environment setup for model/cache directories happens before argostranslate is imported.
+   - PyAV stream discovery with missing metadata, multiple language streams, SDH and forced streams, no language match, and `--subtitle-stream` overrides.
+   - The `streams` command output.
+   - SubRip packet extraction (timing and raw text), and clear rejection of non-SubRip and bitmap streams.
+   - Temporary-file cleanup, output-file conflicts, in-run output clashes, `--output`/`--output-dir`, `--keep-source`, and `--force`.
+   - Multiple inputs with one failing file, and exit codes.
    - CLI help and core command behaviour (use `typer.testing.CliRunner`).
 
-3. Generate media fixtures in Python at test time (e.g. use PyAV to mux a tiny MKV with SubRip and non-SubRip subtitle streams) rather than committing binary media files, unless a tiny, synthetic, licence-clean fixture is simpler.
-4. Add a regression test that asserts application code never imports `subprocess` or calls `os.system`/`os.popen` (e.g. by scanning `src/` with AST).
-5. Add an integration test, marked e.g. `@pytest.mark.integration`, that runs a real Argos `en → fr` translation on a small SRT. Skip it by default locally; run it in CI with the model directory cached.
+3. Use small committed synthetic media fixtures in `tests/fixtures/`, generated by `scripts/make_fixtures.py` (see [Decisions](#testing-ci-and-release)), covering at least: one SubRip stream; multiple SubRip streams with different languages, SDH and forced flags; missing language tags; an ASS stream; a bitmap stream (PGS or VobSub). Use fake PyAV objects where a fixture is impractical.
+4. Add a regression test that asserts application code in `src/` never imports `subprocess` or calls `os.system`/`os.popen` (e.g. by scanning with AST).
+5. Add an integration test, marked `@pytest.mark.integration`, that runs a real Argos `en → fr` translation on a small SRT. Skip it by default locally; run it in CI on one job per OS with the model directory cached.
 6. Add Ruff for formatting and linting.
 7. Add Pyright for type checking.
-8. Add GitHub Actions for pull requests and pushes. Run lint, type checks, unit tests, the package build (`uv build`), and a CLI smoke test on a matrix of `ubuntu-latest`, `macos-latest`, and `windows-latest` × Python 3.13 (and 3.14 if supported). Cache uv and Argos model artefacts. Do not use Docker services.
+8. Add GitHub Actions for pull requests and pushes. Run lint, type checks, unit tests, the package build (`uv build`), and a CLI smoke test on a matrix of `ubuntu-latest`, `macos-latest`, and `windows-latest` × Python 3.13 and 3.14. Cache uv and Argos model artefacts. Do not use Docker services.
 
 ## Phase 5: Open-Source Readiness
 
 1. Write `README.md` with:
 
-   - Purpose and supported workflows.
+   - Purpose and supported workflows (`srt`, `media`, `streams`).
    - A one-command Python quick start.
-   - Local development setup.
+   - Local development setup, including regenerating media fixtures.
    - Input/output examples.
-   - CLI configuration reference and environment-variable precedence.
-   - Platform notes for PyAV/ctranslate2, and Argos model-storage behaviour (location, size, first-run download).
-   - Troubleshooting and known limitations, including that only SubRip embedded streams are supported.
-   - Guidance on translation quality, privacy (local mode keeps text on the machine; `--endpoint` sends it to a remote server), and copyright.
+   - CLI configuration reference, environment variables, and precedence.
+   - Platform notes: supported OSes (Apple Silicon only on macOS), CPU-only torch with `uv` vs `pip`, install size, and model storage (location, size, first-run download, offline use afterwards).
+   - Subtitle handling: music cues, formatting and ASS tags, multiline/dialogue handling, and what can be lost.
+   - Troubleshooting and known limitations, including that only SubRip embedded streams are supported, and exit codes.
+   - Guidance on translation quality (including pivoted pairs), privacy (local mode keeps text on the machine; `--endpoint` sends it to a remote server), and copyright.
+   - Third-party licences: PyAV wheels bundle FFmpeg (LGPL); Argos language models have their own licences.
 
 2. Add an MIT `LICENSE` (copyright holder placeholder: `TODO: maintainer name`).
 
@@ -219,7 +279,7 @@ This phase has the highest priority. Do not keep `subprocess.run`, shell-outs, `
    - A meaningful description.
    - `TODO` placeholder URLs for the repository, issue tracker, and documentation.
    - SPDX license metadata (`license = "MIT"`).
-   - Keywords and classifiers (including the supported OSes and Python 3.13+).
+   - Keywords and classifiers (Linux, macOS, Windows, Python 3.13 and 3.14).
    - A `TODO` placeholder maintainer name/email, replacing `14214370+neoCheck@users.noreply.github.com`.
 
 4. Add community files:
@@ -233,35 +293,35 @@ This phase has the highest priority. Do not keep `subprocess.run`, shell-outs, `
    ```
 
 5. Add small, synthetic, copyright-safe example files and test fixtures. Do not include copyrighted film or television subtitles without clear redistribution rights.
-6. Add `.env.example` with non-sensitive defaults and document configuration precedence.
-7. Adopt semantic versioning and add `CHANGELOG.md` (Keep a Changelog format) with an `Unreleased` section.
-8. Optionally prepare a release workflow that uses PyPI trusted publishing, triggered only by tags. **Do not** create tags, releases, or publish anything.
+6. Adopt semantic versioning and add `CHANGELOG.md` (Keep a Changelog format) with an `Unreleased` section.
+7. Prepare `.github/workflows/release.yml` (PyPI trusted publishing, triggered only by `v*` tags) with a `TODO` to configure the trusted publisher. **Do not** create tags, releases, or publish anything.
 
 ## Implementation Order
 
 Make at least one commit at the end of each step (see [Commit Workflow](#commit-workflow-mandatory)).
 
-1. Run the PyAV and argostranslate compatibility spike for Python 3.13+ on Linux, macOS, and Windows; commit `docs/spike-notes.md`.
-2. Move the real CLI into the installable package, fix the console entry point, bump `requires-python`, and add Ruff/Pyright/pytest dev tooling.
-3. Introduce the structured SRT parser/serialiser and its tests.
-4. Replace the `subprocess.run` media discovery and extraction with PyAV and structured subtitle objects, with tests.
-5. Implement the `Translator` protocol, local Argos translation with model management, and the `--endpoint` HTTP translator with batching, with tests.
-6. Implement the explicit `srt` and `media` subcommands, multiple inputs, output naming, `--force`, atomic writes, and the progress bar.
+1. Run the PyAV and argostranslate compatibility spike for Python 3.13+ (Linux runtime; macOS/Windows via resolution); commit `docs/spike-notes.md`.
+2. Move the real CLI into the installable package, fix the console entry point, bump `requires-python`, configure the CPU-only torch index, and add Ruff/Pyright/pytest dev tooling.
+3. Introduce the structured SRT parser/serialiser, encoding handling, and the text-processing rules (tags, music, multiline), with tests.
+4. Add the media fixtures and their generator script; replace the `subprocess.run` media discovery and extraction with PyAV packet demuxing and structured subtitle objects; add the `streams` command, with tests.
+5. Implement the `Translator` protocol, local Argos translation with model/cache management, download progress and pivoting, and the `--endpoint` HTTP translator with batching and retries, with tests.
+6. Implement the `srt` and `media` subcommands, multiple inputs, output naming, `--output-dir`, clash detection, `--force`, `--keep-source`, atomic writes, progress/`--quiet`, and exit codes.
 7. Delete `translate_en_to_fr.py`, `docker-compose.yml`, and all Docker-first instructions.
 8. Add the no-subprocess regression test, the integration test, and the GitHub Actions CI matrix.
-9. Add the README, license, project metadata, changelog, `.env.example`, and community documentation.
+9. Add the README, license, project metadata, changelog, community documentation, and the (untriggered) release workflow.
 10. Final pass: run all checks, verify the Definition of Done, and summarise remaining TODO placeholders for the maintainer. Do not tag or publish.
 
 ## Definition of Done
 
 - `srt-translator --help` runs the real packaged CLI.
-- Users can translate one or more standalone SRT files, or the embedded SubRip stream of one or more media files.
+- Users can translate one or more standalone SRT files, or the embedded SubRip stream of one or more media files, and can list a media file's subtitle streams.
 - Application code does not use `subprocess`, FFmpeg/FFprobe shell-outs, Docker, or Docker Compose.
-- A standard invocation translates locally in-process with Argos Translate, downloads models only on first use, and reuses them afterwards.
+- A standard invocation translates locally in-process with Argos Translate on CPU, downloads models only on first use (with progress), and afterwards works offline.
+- `uv` installs use CPU-only torch; the README explains the `pip` alternative and the Apple-Silicon-only macOS support.
 - Users can instead provide `--endpoint` to use a remote LibreTranslate-compatible service, which the CLI never tries to manage.
-- Translation is batched and shows a progress bar.
-- Errors are actionable. The tool never silently produces empty subtitle content or incomplete output files.
-- Automated checks run on every pull request on Linux, macOS, and Windows without Docker.
+- Translation is batched (remote) and shows a progress bar on a TTY.
+- Errors are actionable and exit codes follow the agreed convention. The tool never silently produces empty subtitle content or incomplete output files.
+- Automated checks run on every pull request on Linux, macOS, and Windows × Python 3.13 and 3.14, without Docker.
 - A new user can run the documented Python command without Docker, FFmpeg, FFprobe, or a separately started translation server.
 - Repository documentation, MIT licensing, security reporting, and contribution guidance are ready for a public release, with TODO placeholders clearly listed for the maintainer.
 - The work is recorded as a series of small Conventional Commits, not a single commit, and nothing has been pushed, tagged, or published.
