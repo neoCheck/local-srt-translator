@@ -6,14 +6,17 @@ from pathlib import Path
 
 import pytest
 import typer
+from rich.console import Console
 from typer.testing import CliRunner
 
 from srt_translator import cli
 from srt_translator.errors import ConfigError, OutputError
+from srt_translator.media import MediaStreams, SubtitleStreamInfo
 
 runner = CliRunner()
 
 COMMANDS = ("srt", "media", "streams")
+STUB_COMMANDS = ("srt", "media")
 
 
 def test_help_lists_commands() -> None:
@@ -41,7 +44,7 @@ def test_command_requires_files(command: str) -> None:
     assert result.exit_code == cli.EXIT_USAGE
 
 
-@pytest.mark.parametrize("command", COMMANDS)
+@pytest.mark.parametrize("command", STUB_COMMANDS)
 def test_command_stub_reports_not_implemented(command: str, tmp_path: Path) -> None:
     """Until implemented, each command fails with a message on stderr and exit code 1."""
     result = runner.invoke(cli.app, [command, str(tmp_path / "a"), str(tmp_path / "b")])
@@ -93,3 +96,78 @@ def test_python_dash_m_runs_cli(monkeypatch: pytest.MonkeyPatch, capsys: pytest.
 
     assert excinfo.value.code == 0
     assert "srt-translator" in capsys.readouterr().out
+
+
+@pytest.fixture
+def wide_console(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Render stdout wide, with Unicode box characters on every OS, so rows can be parsed."""
+    monkeypatch.setattr(cli, "console", Console(width=200, legacy_windows=False))
+
+
+@pytest.mark.usefixtures("wide_console")
+def test_streams_lists_subtitle_streams(fixtures_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """``streams`` prints one row per subtitle stream with its metadata, flags and support status."""
+    monkeypatch.chdir(fixtures_dir)
+
+    result = runner.invoke(cli.app, ["streams", "multi_subrip.mkv", "unsupported.mkv"])
+
+    assert result.exit_code == 0, result.output
+    rows = [[cell.strip() for cell in line.split("│")[1:-1]] for line in result.stdout.splitlines() if "│" in line]
+    assert rows == [
+        ["1", "subrip", "eng", "English", "-", "yes"],
+        ["2", "subrip", "eng", "English SDH", "SDH", "yes"],
+        ["3", "subrip", "fre", "Français", "-", "yes"],
+        ["4", "subrip", "eng", "Signs", "forced", "yes"],
+        ["5", "subrip", "-", "-", "-", "yes"],
+        ["0", "ass", "eng", "Styled", "-", "no"],
+        ["1", "dvd_subtitle", "eng", "Bitmap", "-", "no"],
+        ["2", "webvtt", "fre", "-", "-", "no"],
+        ["3", "unknown", "eng", "-", "-", "no"],
+    ]
+    assert result.stdout.index("multi_subrip.mkv") < result.stdout.index("unsupported.mkv")
+    assert not result.stderr
+
+
+@pytest.mark.usefixtures("wide_console")
+def test_streams_reports_files_without_subtitles(fixtures_dir: Path) -> None:
+    """A media file without subtitle streams is reported, and is not an error."""
+    result = runner.invoke(cli.app, ["streams", str(fixtures_dir / "no_subtitles.mkv")])
+
+    assert result.exit_code == 0
+    assert "no_subtitles.mkv: no subtitle streams" in result.stdout
+
+
+@pytest.mark.usefixtures("wide_console")
+def test_streams_continues_after_a_failing_file(fixtures_dir: Path, tmp_path: Path) -> None:
+    """Every file is listed even if an earlier one fails, and the exit code reports the failure."""
+    missing = tmp_path / "missing.mkv"
+
+    result = runner.invoke(cli.app, ["streams", str(missing), str(fixtures_dir / "single_subrip.mkv")])
+
+    assert result.exit_code == cli.EXIT_FAILURE
+    assert f"Error: {missing}: cannot open file" in result.stderr
+    assert "single_subrip.mkv" in result.stdout
+    assert "English" in result.stdout
+
+
+@pytest.mark.usefixtures("wide_console")
+def test_streams_prints_metadata_literally(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Paths and titles that look like Rich markup are printed as they are."""
+    probed = MediaStreams(
+        Path("[red]movie[/red].mkv"), ("subtitle",), (SubtitleStreamInfo(0, "subrip", title="[Forced]"),)
+    )
+    monkeypatch.setattr(cli, "probe_media", lambda _path: probed)
+
+    result = runner.invoke(cli.app, ["streams", "movie.mkv"])
+
+    assert "[red]movie[/red].mkv" in result.stdout
+    assert "[Forced]" in result.stdout
+
+
+def test_long_error_messages_are_not_wrapped(capsys: pytest.CaptureFixture[str]) -> None:
+    """Errors are soft-wrapped, so long paths stay on one line for copy and paste."""
+    message = "x" * 300
+    with pytest.raises(typer.Exit), cli.handle_errors():
+        raise OutputError(message)
+
+    assert message in capsys.readouterr().err

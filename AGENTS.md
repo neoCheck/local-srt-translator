@@ -11,7 +11,7 @@ The project is being rebuilt according to `plan.md`. Follow its **Implementation
 ## Layout (target)
 
 ```text
-src/srt_translator/   application package (cli, config, errors, srt_io, media, translation, models, text)
+src/srt_translator/   application package (cli, config, errors, srt_io, media, translation, models, text, languages)
 tests/unit/           fast tests, no network
 tests/integration/    real Argos translation, marked `integration`, deselected by default
 tests/fixtures/       tiny synthetic media/SRT fixtures (byte-exact, binary in git)
@@ -110,7 +110,7 @@ These are enforced by AST tests:
 - `av` is imported only in `media.py`.
 - `argostranslate` and `httpx` are imported only in `translation.py` / `models.py`. `argostranslate` is imported lazily, **after** the model/cache environment variables are set, including `ARGOS_CHUNK_TYPE=MINISBD` (never `SPACY`).
 - `typer` and `rich` are imported only in `cli.py` (and a progress helper owned by it).
-- `text.py` and `srt_io.py` are pure: no network access, and no filesystem access beyond the streams/paths passed in.
+- `text.py`, `srt_io.py` and `languages.py` are pure: no network access, and no filesystem access beyond the streams/paths passed in.
 - Only SubRip embedded streams are supported. Other codecs are rejected with a clear error before any output is written.
 
 ## Testing rules

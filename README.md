@@ -35,6 +35,6 @@ Tooling:
 - pytest with Hypothesis and a 90 % branch-coverage threshold;
 - pre-commit, with commit messages following [Conventional Commits](https://www.conventionalcommits.org/).
 
-The CLI's `srt`, `media` and `streams` commands are stubs until later steps of the plan implement them.
+`srt-translator streams FILE...` lists the subtitle streams of media files. The `srt` and `media` commands are stubs until later steps of the plan implement them.
 
 Contributors and AI agents should read [`AGENTS.md`](AGENTS.md) for the project rules.

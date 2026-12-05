@@ -2,3 +2,4 @@
 
 # Byte-exact test inputs (CRLF, BOM, non-UTF-8 SRT; media containers).
 tests/fixtures/** binary
+tests/fixtures/README.md text diff merge eol=lf
