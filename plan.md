@@ -185,13 +185,7 @@ This phase has the highest priority. Do not keep `subprocess.run`, shell-outs, `
    - Preserve cue ordering, multiline text, inline formatting, speaker labels, and music markers.
    - Reject non-SubRip codecs (bitmap codecs such as PGS/VobSub, and text codecs such as ASS, mov_text, and WebVTT) with an explicit, actionable error before any output is written. OCR and other codecs are out of scope.
 
-4. Remove the Docker runtime model:
-
-   - Remove `docker-compose.yml` once its replacement is implemented and documented.
-   - Do not publish or require a Docker image, Docker Compose, Docker Desktop, or a container registry.
-   - Do not add Docker-specific tests, and remove Docker references from user-facing documentation.
-
-5. Translate locally in-process with Argos Translate (`translation.py`):
+4. Translate locally in-process with Argos Translate (`translation.py`):
 
    - Add `argostranslate` as a required dependency (lower-bounded, see [Decisions](#platform-and-dependencies)). Do **not** depend on the `libretranslate` package, and do not start any HTTP server.
    - Configure the CPU-only torch index for `uv`.
@@ -201,7 +195,7 @@ This phase has the highest priority. Do not keep `subprocess.run`, shell-outs, `
    - Support pivoting through English when no direct package exists, and tell the user.
    - Fail fast with a clear message if the requested language pair is not available, even via pivot.
 
-6. Define the end-user command and dependency model:
+5. Define the end-user command and dependency model:
 
    ```bash
    uv run srt-translator media movie.mkv
@@ -211,6 +205,12 @@ This phase has the highest priority. Do not keep `subprocess.run`, shell-outs, `
    - The package must install all Python-level requirements.
    - Document any OS-level shared-library requirements for PyAV/ctranslate2/torch, with platform-specific instructions.
    - A normal run must not require a LibreTranslate server, Docker, FFmpeg, or an FFprobe executable. The only network access needed is the one-time model download.
+
+6. Remove the Docker runtime model:
+
+   - Remove `docker-compose.yml` once its replacement is implemented and documented.
+   - Do not publish or require a Docker image, Docker Compose, Docker Desktop, or a container registry.
+   - Do not add Docker-specific tests, and remove Docker references from user-facing documentation.
 
 ## Phase 2: Repair Packaging and CLI
 
