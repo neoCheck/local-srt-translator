@@ -117,7 +117,7 @@ The implementing agent must make **many small, local commits** so the maintainer
 - Each commit must leave the repository working: once the tooling exists (step 2), run `uv run pre-commit run --all-files` and `uv run pytest --cov` before committing. The `commit-msg` hook must pass; never use `--no-verify`.
 - Do not mix unrelated changes in one commit (e.g. a refactor plus a new feature, or code plus unrelated docs).
 - Record spike findings (supported wheels, codec behaviour, API notes) in a committed file such as `docs/spike-notes.md`.
-- Commit locally only. **Do not push**, tag, or publish.
+- Work on a feature branch per feature/phase/step. Push **only that branch** and open a draft PR against `master` (`gh pr create --draft`) with a description under 1000 characters unless more is truly needed (see `AGENTS.md` → Pull requests). **Do not push to `master`**, tag, publish, or merge PRs.
 - Do not commit generated artefacts, downloaded translation models, `.venv`, `.idea`, or caches. The small synthetic media fixtures in `tests/fixtures/` are the only exception.
 
 ## Current State
@@ -382,4 +382,4 @@ Make at least one commit at the end of each step (see [Commit Workflow](#commit-
 - `AGENTS.md`, `CONTRIBUTING.md`, and the plan agree on commands and rules.
 - A new user can run the documented Python command without Docker, FFmpeg, FFprobe, or a separately started translation server.
 - Repository documentation, MIT licensing, security reporting, and contribution guidance are ready for a public release, with TODO placeholders clearly listed for the maintainer.
-- The work is recorded as a series of small Conventional Commits, not a single commit, and nothing has been pushed, tagged, or published.
+- The work is recorded as a series of small Conventional Commits, not a single commit, delivered through draft PRs from feature branches. Nothing has been pushed to `master`, tagged, or published.

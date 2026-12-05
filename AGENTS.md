@@ -47,6 +47,35 @@ These commands exist once Implementation Order step 2 is complete. Before that, 
 
 Never commit with failing checks. Never use `--no-verify`. Commit at least once per Implementation Order step, and more often for large steps.
 
+## Pull requests
+
+Every time you are asked to implement a feature, phase, or Implementation Order step, deliver it as a draft PR:
+
+1. Start from an up-to-date `master` and create a branch named `<type>/<short-slug>`, e.g. `feat/media-extraction` or `chore/step-2-tooling`.
+2. Do the work as small Conventional Commits on that branch (see above).
+3. Push **only that branch**: `git push -u origin <branch>`. Never push to `master`, never force-push a branch you did not create, and never push tags.
+4. Open a draft PR against `master` with `gh pr create --draft --base master --title "<conventional title>" --body-file <file>`.
+5. Keep the PR description **under 1000 characters**; go longer only when the change truly needs it (e.g. a large phase or a breaking change). Use this shape:
+
+   ```markdown
+   ## Summary
+   What this PR does and why (1–3 sentences; reference the plan.md step).
+
+   ## Changes
+   - Key change 1
+   - Key change 2
+
+   ## Checks
+   - [x] `uv run pre-commit run --all-files`
+   - [x] `uv run pytest --cov` (coverage ≥ 90 %)
+
+   ## Notes
+   Open questions, follow-ups, or TODOs (omit if none).
+   ```
+
+6. Do not mark the PR ready for review, merge it, or close it. That is for the maintainer.
+7. Report the PR URL at the end of your reply.
+
 ## Tooling rules
 
 - **Formatting and imports:** Ruff only (`ruff format`, Ruff `I` rules). Line length 120, target `py313`.
@@ -92,7 +121,8 @@ These are enforced by AST tests:
 
 ## Forbidden actions
 
-- Do not push, tag, create releases, or publish to PyPI.
+- Do not push to `master`, tag, create releases, or publish to PyPI. Pushing your own feature branch to open a draft PR is the only allowed push (see **Pull requests**).
+- Do not merge, close, or mark PRs ready for review.
 - Do not add Docker, Docker Compose, or a LibreTranslate server to the runtime.
 - Do not commit `.venv`, `.idea`, caches, downloaded models, or build artefacts.
 - Do not add `.env` support.
