@@ -95,6 +95,11 @@ strict = true
 warn_unreachable = true
 enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool", "possibly-undefined"]
 
+[[tool.mypy.overrides]]
+# srt ships no type information (no py.typed, no stubs on PyPI); src/ uses it only through the typed srt_io.py.
+module = ["srt"]
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = ["--strict-markers", "--strict-config", "-ra", "-m", "not integration"]

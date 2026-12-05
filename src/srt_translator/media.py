@@ -1,18 +1,26 @@
-"""Discover and select subtitle streams in media containers with PyAV.
+"""Discover, select and extract subtitle streams in media containers with PyAV.
 
 This is the only module that imports ``av``. Files are read in-process; no FFmpeg or FFprobe executable is involved.
+SubRip cues are read from the raw packets, never decoded, because FFmpeg's decoder turns SubRip text into ASS markup.
 """
 
+import bisect
 import logging
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import timedelta
+from fractions import Fraction
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import av
+from av.container import InputContainer
 from av.stream import Disposition, Stream
 
 from srt_translator.errors import MediaError, NoSuitableStreamError, UnsupportedCodecError
 from srt_translator.languages import languages_match, normalize_language
+from srt_translator.srt_io import Subtitle, format_timestamp, make_subtitle
 
 if TYPE_CHECKING:
     from av.codec.context import CodecContext
@@ -21,9 +29,21 @@ logger = logging.getLogger(__name__)
 
 SUBRIP = "subrip"
 UNKNOWN_CODEC = "unknown"
+# Image-based subtitle codecs: their text can only be recovered with OCR, which is out of scope.
+BITMAP_CODECS = frozenset({"dvb_subtitle", "dvd_subtitle", "hdmv_pgs_subtitle", "xsub"})
 
 _READ_BUFFER_SIZE = 1024 * 1024
+# How long a cue stored without a duration lasts at most (plan.md: Cues without a duration).
+_MAX_FALLBACK_DURATION = timedelta(seconds=5)
+_MICROSECONDS_PER_SECOND = 1_000_000
 _CHOOSE_HINT = "choose one with --subtitle-stream"
+_BITMAP_HINT = (
+    "Bitmap subtitles (PGS, VobSub, DVB) are images; reading them needs OCR, which srt-translator does not do."
+)
+_CONVERT_HINT = (
+    "To translate another subtitle format (ASS, WebVTT, mov_text, ...), convert it to an .srt file with another tool, "
+    "then run: srt-translator srt FILE.srt"
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,6 +108,26 @@ class MediaStreams:
     subtitles: tuple[SubtitleStreamInfo, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class ExtractedSubtitles:
+    """The cues of the subtitle stream selected in a media file.
+
+    Attributes:
+        stream: The stream the cues were read from.
+        subtitles: The cues, in container order and numbered from 1.
+    """
+
+    stream: SubtitleStreamInfo
+    subtitles: tuple[Subtitle, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class _RawCue:
+    start: timedelta
+    end: timedelta | None  # None when the packet has no duration
+    text: str
+
+
 def probe_media(path: Path) -> MediaStreams:
     """Read the stream list of a media file.
 
@@ -103,20 +143,114 @@ def probe_media(path: Path) -> MediaStreams:
     Raises:
         MediaError: If the file cannot be opened or is not a media container FFmpeg can read.
     """
+    with _open_container(path) as container:
+        return _media_streams(path, container)
+
+
+def extract_subtitles(path: Path, *, source_language: str, stream_index: int | None = None) -> ExtractedSubtitles:
+    """Select a SubRip stream in a media file and read its cues, in memory.
+
+    The stream is chosen as in :func:`select_subtitle_stream`, so unsupported codecs are rejected before any packet is
+    read. Each packet's raw bytes are the cue text (UTF-8); its timestamp and duration give the timing. Line breaks
+    are normalised to LF and trailing ones dropped. A cue stored without a duration ends when a later cue starts, but
+    lasts at most 5 seconds.
+
+    Args:
+        path: The media file.
+        source_language: The language to translate from, used to choose among several streams.
+        stream_index: Container stream index requested with ``--subtitle-stream``, if any.
+
+    Returns:
+        The selected stream and its cues.
+
+    Raises:
+        MediaError: If the file cannot be read, or a cue is not valid UTF-8 or has no timestamp.
+        NoSuitableStreamError: If no stream can be selected (see :func:`select_subtitle_stream`).
+        UnsupportedCodecError: If the requested stream, or every subtitle stream, is not SubRip.
+    """
+    with _open_container(path) as container:
+        stream = select_subtitle_stream(
+            _media_streams(path, container), source_language=source_language, stream_index=stream_index
+        )
+        cues = _demux_cues(path, container, container.streams[stream.index])
+    ends = _cue_ends(cues)
+    subtitles = tuple(
+        make_subtitle(number, cue.start, end, cue.text)
+        for number, (cue, end) in enumerate(zip(cues, ends, strict=True), 1)
+    )
+    missing = sum(cue.end is None for cue in cues)
+    logger.debug("%s: read %d cues from stream %d (%d without a duration)", path, len(cues), stream.index, missing)
+    return ExtractedSubtitles(stream, subtitles)
+
+
+@contextmanager
+def _open_container(path: Path) -> Iterator[InputContainer]:
+    """Open a media file for reading, turning I/O and FFmpeg errors into :class:`MediaError`.
+
+    Raises:
+        MediaError: If the file cannot be opened or is not a media container FFmpeg can read.
+    """
     try:
         with path.open("rb") as file, av.open(file, "r", buffer_size=_READ_BUFFER_SIZE) as container:
-            streams = container.streams
-            return MediaStreams(
-                path=path,
-                stream_types=tuple(stream.type for stream in streams),
-                subtitles=tuple(_subtitle_info(stream) for stream in streams.subtitles),
-            )
+            yield container
     except av.FFmpegError as exc:
         msg = f"{path}: cannot read media file ({exc.strerror or exc})"
         raise MediaError(msg) from exc
     except OSError as exc:
         msg = f"{path}: cannot open file ({exc.strerror or exc})"
         raise MediaError(msg) from exc
+
+
+def _media_streams(path: Path, container: InputContainer) -> MediaStreams:
+    streams = container.streams
+    return MediaStreams(
+        path=path,
+        stream_types=tuple(stream.type for stream in streams),
+        subtitles=tuple(_subtitle_info(stream) for stream in streams.subtitles),
+    )
+
+
+def _demux_cues(path: Path, container: InputContainer, stream: Stream) -> list[_RawCue]:
+    time_base = Fraction(stream.time_base.numerator, stream.time_base.denominator)
+    cues: list[_RawCue] = []
+    for packet in container.demux(stream):
+        if packet.size == 0:  # the flush packet that ends the stream
+            continue
+        where = f"{path}: stream {stream.index}, cue {len(cues) + 1}"
+        if packet.pts is None:
+            msg = f"{where} has no timestamp"
+            raise MediaError(msg)
+        start = _to_timedelta(packet.pts, time_base)
+        try:
+            text = bytes(packet).decode("utf-8")
+        except UnicodeDecodeError as exc:
+            msg = f"{where} (at {format_timestamp(start)}) is not valid UTF-8 text"
+            raise MediaError(msg) from exc
+        # A duration of 0 means none was stored (e.g. a Matroska block without BlockDuration).
+        end = _to_timedelta(packet.pts + packet.duration, time_base) if packet.duration else None
+        cues.append(_RawCue(start, end, text.replace("\r\n", "\n").replace("\r", "\n").rstrip("\n")))
+    return cues
+
+
+def _to_timedelta(ticks: int, time_base: Fraction) -> timedelta:
+    # Exact rational arithmetic, rounded once to timedelta's resolution. SubRip cannot express negative times.
+    return timedelta(microseconds=max(0, round(ticks * time_base * _MICROSECONDS_PER_SECOND)))
+
+
+def _cue_ends(cues: Sequence[_RawCue]) -> list[timedelta]:
+    """End time of each cue; one without a duration ends when a later cue starts, after at most 5 seconds."""
+    starts = sorted({cue.start for cue in cues})
+    ends: list[timedelta] = []
+    for cue in cues:
+        if cue.end is not None:
+            ends.append(cue.end)
+            continue
+        end = cue.start + _MAX_FALLBACK_DURATION
+        later = bisect.bisect_right(starts, cue.start)
+        if later < len(starts):
+            end = min(end, starts[later])
+        ends.append(end)
+    return ends
 
 
 def select_subtitle_stream(
@@ -163,7 +297,7 @@ def _select_by_index(media: MediaStreams, index: int) -> SubtitleStreamInfo:
         msg = (
             f"{media.path}: stream {index} uses the {stream.codec} codec; only SubRip (subrip) subtitles are supported"
         )
-        raise UnsupportedCodecError(_with_listing(media, msg))
+        raise UnsupportedCodecError(_with_listing(media, msg, _unsupported_hints([stream.codec])))
     return stream
 
 
@@ -174,7 +308,8 @@ def _select_automatically(media: MediaStreams, source_language: str) -> Subtitle
     supported = [stream for stream in media.subtitles if stream.supported]
     if not supported:
         msg = f"{media.path}: no SubRip subtitle stream; only SubRip (subrip) subtitles are supported"
-        raise UnsupportedCodecError(_with_listing(media, msg))
+        hints = _unsupported_hints([stream.codec for stream in media.subtitles])
+        raise UnsupportedCodecError(_with_listing(media, msg, hints))
     candidates = [stream for stream in supported if not stream.forced]
     if not candidates:
         msg = f"{media.path}: only forced SubRip streams, which are never selected automatically; {_CHOOSE_HINT}"
@@ -191,11 +326,20 @@ def _select_automatically(media: MediaStreams, source_language: str) -> Subtitle
     return min(matches, key=lambda stream: (stream.hearing_impaired, stream.index))
 
 
-def _with_listing(media: MediaStreams, message: str) -> str:
+def _with_listing(media: MediaStreams, message: str, hints: Sequence[str] = ()) -> str:
     if not media.subtitles:
         return f"{message}\nThe file has no subtitle streams."
-    lines = [message, "Subtitle streams:", *(f"  {stream.describe()}" for stream in media.subtitles)]
+    lines = [message, "Subtitle streams:", *(f"  {stream.describe()}" for stream in media.subtitles), *hints]
     return "\n".join(lines)
+
+
+def _unsupported_hints(codecs: Sequence[str]) -> list[str]:
+    hints = []
+    if any(codec in BITMAP_CODECS for codec in codecs):
+        hints.append(_BITMAP_HINT)
+    if any(codec not in BITMAP_CODECS for codec in codecs):
+        hints.append(_CONVERT_HINT)
+    return hints
 
 
 def _subtitle_info(stream: Stream) -> SubtitleStreamInfo:

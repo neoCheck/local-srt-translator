@@ -12,9 +12,10 @@ The script writes with FFmpeg's `bitexact` flag, so it reproduces the committed 
 
 | File | Streams (container index: codec, language, title, flags) | Used for |
 | --- | --- | --- |
-| `single_subrip.mkv` | 0: `subrip`, `eng`, "English" | The simple case: one SubRip stream. Its five cues cover a single line, two lines, dialogue dashes, `<i>` tags and `♪`. |
-| `multi_subrip.mkv` | 0: `pcm_s16le` audio; 1: `subrip`, `eng`, "English", default; 2: `subrip`, `eng`, "English SDH", hearing impaired; 3: `subrip`, `fre`, "Français"; 4: `subrip`, `eng`, "Signs", forced; 5: `subrip`, no language | Language matching, preferring non-SDH streams, ignoring forced streams, and `--subtitle-stream` (including a non-subtitle stream). Stream 1 has the same five cues as `single_subrip.mkv`. |
+| `single_subrip.mkv` | 0: `subrip`, `eng`, "English" | The simple case: one SubRip stream. Its seven cues cover a single line, two lines, dialogue dashes, `<i>` tags, `♪`, a speaker label, and `{\an8}` with `<b>` and `<font>` tags. |
+| `multi_subrip.mkv` | 0: `pcm_s16le` audio; 1: `subrip`, `eng`, "English", default; 2: `subrip`, `eng`, "English SDH", hearing impaired; 3: `subrip`, `fre`, "Français"; 4: `subrip`, `eng`, "Signs", forced; 5: `subrip`, no language | Language matching, preferring non-SDH streams, ignoring forced streams, and `--subtitle-stream` (including a non-subtitle stream). Stream 1 has the same seven cues as `single_subrip.mkv`. |
 | `no_language.mkv` | 0: `subrip`, no language; 1: `subrip`, language `und` (stored as missing), blank title | Several candidates with no language tag to choose by. |
 | `unsupported.mkv` | 0: `ass`, `eng`, "Styled"; 1: `dvd_subtitle` (bitmap), `eng`, "Bitmap"; 2: `webvtt`, `fre`; 3: `hdmv_text_subtitle`, `eng` | Rejecting codecs other than SubRip. FFmpeg has no decoder for `hdmv_text_subtitle`, so PyAV exposes no codec name for stream 3. The payloads are dummy bytes. |
 | `mov_text.mp4` | 0: `mov_text`, `eng`, default (set by the MP4 muxer) | MP4 files, which cannot carry SubRip. The payload is dummy bytes. |
 | `no_subtitles.mkv` | 0: `pcm_s16le` audio | A media file without subtitle streams. |
+| `edge_cases.mkv` | 0: `subrip`, `eng`, "No durations"; 1: `subrip`, `eng`, "Invalid UTF-8" | Extraction edge cases. Stream 0: cues stored without a duration (followed by a close cue, by a distant cue, by a cue with the same start, and by nothing), and a cue with CRLF line breaks and a trailing line break. Stream 1: a valid cue, then a cue in Latin-1 instead of UTF-8. |

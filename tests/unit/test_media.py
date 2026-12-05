@@ -1,15 +1,29 @@
 """Tests for subtitle stream discovery and selection."""
 
 import logging
+from collections.abc import Iterator
+from datetime import timedelta
 from pathlib import Path
+from typing import BinaryIO, Literal, Self
 
+import av
 import pytest
+import srt
+from av.container import InputContainer
+from av.container.streams import StreamContainer
 from hypothesis import given
 from hypothesis import strategies as st
 
 from srt_translator.errors import MediaError, NoSuitableStreamError, UnsupportedCodecError
 from srt_translator.languages import languages_match
-from srt_translator.media import MediaStreams, SubtitleStreamInfo, probe_media, select_subtitle_stream
+from srt_translator.media import (
+    MediaStreams,
+    SubtitleStreamInfo,
+    extract_subtitles,
+    probe_media,
+    select_subtitle_stream,
+)
+from srt_translator.srt_io import Subtitle, make_subtitle
 
 ENGLISH = SubtitleStreamInfo(1, "subrip", language="eng", title="English")
 ENGLISH_SDH = SubtitleStreamInfo(2, "subrip", language="eng", title="English SDH", hearing_impaired=True)
@@ -276,6 +290,52 @@ def test_stream_index_rejects_unsupported_codec(fixtures_dir: Path, index: int, 
         select_subtitle_stream(media, source_language="en", stream_index=index)
 
 
+OCR_HINT = "needs OCR"
+CONVERT_HINT = "then run: srt-translator srt FILE.srt"
+
+
+@pytest.mark.parametrize(
+    ("index", "hint", "other_hint"),
+    [
+        (0, CONVERT_HINT, OCR_HINT),
+        (1, OCR_HINT, CONVERT_HINT),
+        (2, CONVERT_HINT, OCR_HINT),
+        (3, CONVERT_HINT, OCR_HINT),
+    ],
+)
+def test_unsupported_codec_error_suggests_what_to_do(
+    fixtures_dir: Path, index: int, hint: str, other_hint: str
+) -> None:
+    """Bitmap streams are explained as needing OCR; other formats get a conversion hint."""
+    media = probe_media(fixtures_dir / "unsupported.mkv")
+
+    with pytest.raises(UnsupportedCodecError) as excinfo:
+        select_subtitle_stream(media, source_language="en", stream_index=index)
+
+    message = str(excinfo.value)
+    assert hint in message.splitlines()[-1]
+    assert other_hint not in message
+
+
+@pytest.mark.parametrize(
+    ("subtitles", "hints"),
+    [
+        ((SubtitleStreamInfo(0, "hdmv_pgs_subtitle"), SubtitleStreamInfo(1, "dvd_subtitle")), ["OCR"]),
+        ((SubtitleStreamInfo(0, "ass"), SubtitleStreamInfo(1, "mov_text")), ["convert"]),
+        ((SubtitleStreamInfo(0, "hdmv_pgs_subtitle"), SubtitleStreamInfo(1, "webvtt")), ["OCR", "convert"]),
+    ],
+)
+def test_no_subrip_error_gives_hints_for_the_codecs_present(
+    subtitles: tuple[SubtitleStreamInfo, ...], hints: list[str]
+) -> None:
+    """Without any SubRip stream, the hints match the kinds of codec in the file, after the stream listing."""
+    with pytest.raises(UnsupportedCodecError) as excinfo:
+        select_subtitle_stream(media_with(*subtitles), source_language="en")
+
+    last_lines = str(excinfo.value).splitlines()[-len(hints) :]
+    assert [next(word for word in ("OCR", "convert") if word in line) for line in last_lines] == hints
+
+
 # --- properties ----------------------------------------------------------------------------------------------------
 
 stream_lists = st.lists(
@@ -312,3 +372,209 @@ def test_automatic_selection_properties(subtitles: tuple[SubtitleStreamInfo, ...
         assert all(
             stream.index >= chosen.index for stream in matches if stream.hearing_impaired == chosen.hearing_impaired
         )
+
+
+# --- extract_subtitles ---------------------------------------------------------------------------------------------
+
+
+def cue(index: int, start_ms: int, end_ms: int, content: str) -> Subtitle:
+    """Build an expected cue from millisecond times."""
+    return make_subtitle(index, timedelta(milliseconds=start_ms), timedelta(milliseconds=end_ms), content)
+
+
+ENGLISH_CUES = (
+    cue(1, 1000, 3000, "Hello, world."),
+    cue(2, 3500, 6000, "This subtitle has\ntwo lines."),
+    cue(3, 6500, 9000, "- Who's there?\n- It's me."),
+    cue(4, 9500, 12000, "<i>Somewhere far away.</i>"),
+    cue(5, 12500, 15000, "♪ La la la ♪"),
+    cue(6, 15500, 18000, "JOHN: Over here!"),
+    cue(7, 18500, 21000, '{\\an8}<b>Upstairs,</b> <font color="#ffff00">now</font>.'),
+)
+
+
+def test_extracts_cue_text_and_timing_unchanged(fixtures_dir: Path) -> None:
+    """Order, timing, line breaks, tags, speaker labels and music markers are kept exactly."""
+    extracted = extract_subtitles(fixtures_dir / "single_subrip.mkv", source_language="en")
+
+    assert extracted.stream == SubtitleStreamInfo(0, "subrip", language="eng", title="English")
+    assert extracted.subtitles == ENGLISH_CUES
+
+
+def test_extracted_cues_survive_an_srt_round_trip(fixtures_dir: Path) -> None:
+    """The cues are ``srt.Subtitle`` objects that compose to SubRip text and parse back unchanged."""
+    extracted = extract_subtitles(fixtures_dir / "single_subrip.mkv", source_language="en")
+
+    composed = srt.compose(extracted.subtitles)
+
+    assert composed.startswith("1\n00:00:01,000 --> 00:00:03,000\nHello, world.\n\n2\n")
+    assert tuple(srt.parse(composed)) == ENGLISH_CUES
+
+
+def test_extracts_the_automatically_selected_stream(fixtures_dir: Path) -> None:
+    """Without an index, the stream chosen by the selection rules is read."""
+    extracted = extract_subtitles(fixtures_dir / "multi_subrip.mkv", source_language="fr")
+
+    assert extracted.stream == FRENCH
+    assert extracted.subtitles == (cue(1, 1000, 3000, "Bonjour tout le monde."),)
+
+
+def test_extracts_the_requested_stream(fixtures_dir: Path) -> None:
+    """``--subtitle-stream`` reads that stream, forced ones included, among interleaved streams."""
+    extracted = extract_subtitles(fixtures_dir / "multi_subrip.mkv", source_language="en", stream_index=SIGNS.index)
+
+    assert extracted.stream == SIGNS
+    assert extracted.subtitles == (cue(1, 5000, 7000, "Sign: EXIT"),)
+
+
+def test_cues_without_duration_end_at_the_next_cue_within_five_seconds(fixtures_dir: Path) -> None:
+    """Missing durations fall back to the next start, capped at 5 s; CRLF and trailing line breaks are normalised."""
+    extracted = extract_subtitles(fixtures_dir / "edge_cases.mkv", source_language="en", stream_index=0)
+
+    assert extracted.subtitles == (
+        cue(1, 1000, 2500, "Ends when the next cue starts."),
+        cue(2, 2500, 7500, "Capped at five seconds."),
+        cue(3, 20000, 25000, "Same start as the next cue."),
+        cue(4, 20000, 22000, "Windows line breaks\nand a trailing one."),
+        cue(5, 30000, 35000, "Last cue."),
+    )
+
+
+def test_extraction_is_logged(fixtures_dir: Path, caplog: pytest.LogCaptureFixture) -> None:
+    """The number of cues, and of cues without a duration, is logged at DEBUG level."""
+    path = fixtures_dir / "edge_cases.mkv"
+    with caplog.at_level(logging.DEBUG, logger="srt_translator.media"):
+        extract_subtitles(path, source_language="en", stream_index=0)
+
+    assert f"{path}: read 5 cues from stream 0 (4 without a duration)" in caplog.messages
+
+
+def test_rejects_cues_that_are_not_utf8(fixtures_dir: Path) -> None:
+    """Invalid UTF-8 fails the file, naming the cue, instead of replacing characters."""
+    path = fixtures_dir / "edge_cases.mkv"
+
+    with pytest.raises(MediaError, match=r"stream 1, cue 2 \(at 00:00:04,000\) is not valid UTF-8 text") as excinfo:
+        extract_subtitles(path, source_language="en", stream_index=1)
+
+    assert isinstance(excinfo.value.__cause__, UnicodeDecodeError)
+
+
+@pytest.mark.parametrize(
+    ("name", "stream_index", "message"),
+    [
+        ("unsupported.mkv", None, "no SubRip subtitle stream"),
+        ("unsupported.mkv", 0, "stream 0 uses the ass codec"),
+        ("unsupported.mkv", 1, "stream 1 uses the dvd_subtitle codec"),
+        ("unsupported.mkv", 2, "stream 2 uses the webvtt codec"),
+        ("mov_text.mp4", None, "no SubRip subtitle stream"),
+        ("mov_text.mp4", 0, "stream 0 uses the mov_text codec"),
+    ],
+)
+def test_extraction_rejects_unsupported_codecs(
+    fixtures_dir: Path, monkeypatch: pytest.MonkeyPatch, name: str, stream_index: int | None, message: str
+) -> None:
+    """Non-SubRip streams are rejected before any packet is read."""
+    monkeypatch.setattr(av, "open", _open_with_packets([]))
+
+    with pytest.raises(UnsupportedCodecError, match=message):
+        extract_subtitles(fixtures_dir / name, source_language="en", stream_index=stream_index)
+
+
+@pytest.mark.parametrize(("name", "stream_index"), [("no_subtitles.mkv", None), ("multi_subrip.mkv", 0)])
+def test_extraction_rejects_missing_subtitle_streams(fixtures_dir: Path, name: str, stream_index: int | None) -> None:
+    """Files without a usable subtitle stream are rejected as in stream selection."""
+    with pytest.raises(NoSuitableStreamError):
+        extract_subtitles(fixtures_dir / name, source_language="en", stream_index=stream_index)
+
+
+def test_extraction_rejects_unreadable_files(tmp_path: Path) -> None:
+    """A missing file is a media error, as when probing."""
+    with pytest.raises(MediaError, match="cannot open file"):
+        extract_subtitles(tmp_path / "missing.mkv", source_language="en")
+
+
+def test_rejects_cues_without_timestamp(fixtures_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A packet without a presentation timestamp cannot be placed, so the file fails."""
+    monkeypatch.setattr(av, "open", _open_with_packets([_FakePacket(b"Lost in time.", pts=None)]))
+
+    with pytest.raises(MediaError, match=r"single_subrip\.mkv: stream 0, cue 1 has no timestamp"):
+        extract_subtitles(fixtures_dir / "single_subrip.mkv", source_language="en")
+
+
+def test_negative_timestamps_are_clamped_to_zero(fixtures_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """SubRip has no negative times, so a cue starting before zero starts at zero."""
+    monkeypatch.setattr(av, "open", _open_with_packets([_FakePacket(b"Early.", pts=-500, duration=1000)]))
+
+    extracted = extract_subtitles(fixtures_dir / "single_subrip.mkv", source_language="en")
+
+    assert extracted.subtitles == (cue(1, 0, 500, "Early."),)
+
+
+FIXTURES_DIR = Path(__file__).parent.parent / "fixtures"
+FALLBACK_MS = 5000
+
+# (pts, duration) in milliseconds, in demux order; a duration of 0 means none was stored.
+cue_timings = st.lists(
+    st.tuples(st.integers(0, 60_000), st.one_of(st.just(0), st.integers(1, 10_000))), max_size=8
+).map(sorted)
+
+
+@given(timings=cue_timings)
+def test_cue_timing_properties(timings: list[tuple[int, int]]) -> None:
+    """Cues keep their order and start; a missing duration ends at the next later start, after at most 5 s."""
+    packets = [_FakePacket(f"Cue {n}".encode(), pts=pts, duration=dur) for n, (pts, dur) in enumerate(timings, 1)]
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setattr(av, "open", _open_with_packets(packets))
+        subtitles = extract_subtitles(FIXTURES_DIR / "single_subrip.mkv", source_language="en").subtitles
+
+    assert [(subtitle.index, subtitle.content) for subtitle in subtitles] == [
+        (n, f"Cue {n}") for n in range(1, len(timings) + 1)
+    ]
+    starts = [pts for pts, _ in timings]
+    for subtitle, (pts, duration) in zip(subtitles, timings, strict=True):
+        assert subtitle.start == timedelta(milliseconds=pts)
+        expected_end = pts + duration if duration else min([pts + FALLBACK_MS, *(s for s in starts if s > pts)])
+        assert subtitle.end == timedelta(milliseconds=expected_end)
+
+
+class _FakePacket:
+    """Stands in for a demuxed ``av.Packet`` with values a fixture cannot hold."""
+
+    def __init__(self, payload: bytes, *, pts: int | None, duration: int = 0) -> None:
+        self.payload = payload
+        self.size = len(payload)
+        self.pts = pts
+        self.duration = duration
+
+    def __bytes__(self) -> bytes:
+        return self.payload
+
+
+class _ContainerWithPackets:
+    """A real input container whose ``demux()`` yields the given packets instead of the file's."""
+
+    def __init__(self, container: InputContainer, packets: list[_FakePacket]) -> None:
+        self._container = container
+        self._packets = packets
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *_exc_info: object) -> None:
+        self._container.close()
+
+    @property
+    def streams(self) -> StreamContainer:
+        return self._container.streams
+
+    def demux(self, _stream: object) -> Iterator[_FakePacket]:
+        yield from self._packets
+
+
+def _open_with_packets(packets: list[_FakePacket]) -> object:
+    real_open = av.open
+
+    def fake_open(file: BinaryIO, mode: Literal["r"], *, buffer_size: int) -> _ContainerWithPackets:
+        return _ContainerWithPackets(real_open(file, mode, buffer_size=buffer_size), packets)
+
+    return fake_open

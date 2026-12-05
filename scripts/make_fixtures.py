@@ -19,8 +19,9 @@ AUDIO_RATE = 8000
 SILENCE = bytes(AUDIO_RATE // 10 * 2)  # 100 ms of 16-bit mono silence
 NO_DISPOSITION = Disposition(0)
 
-# Raw SubRip cue text as stored in the container: (start ms, end ms, UTF-8 text without index or timing lines).
-type Cue = tuple[int, int, str]
+# Raw SubRip cue as stored in the container: (start ms, end ms or None for no duration, text without index or timing
+# lines). Text is written as UTF-8; bytes are written as they are.
+type Cue = tuple[int, int | None, str | bytes]
 # A lazy alias: av.Packet is generic in the stubs but not subscriptable at runtime.
 type StreamPacket = av.Packet[Stream]
 
@@ -30,11 +31,21 @@ ENGLISH_CUES: list[Cue] = [
     (6500, 9000, "- Who's there?\n- It's me."),
     (9500, 12000, "<i>Somewhere far away.</i>"),
     (12500, 15000, "♪ La la la ♪"),
+    (15500, 18000, "JOHN: Over here!"),
+    (18500, 21000, '{\\an8}<b>Upstairs,</b> <font color="#ffff00">now</font>.'),
 ]
 SDH_CUES: list[Cue] = [(1000, 3000, "[DOOR CREAKS]\nHello, world.")]
 FRENCH_CUES: list[Cue] = [(1000, 3000, "Bonjour tout le monde.")]
 FORCED_CUES: list[Cue] = [(5000, 7000, "Sign: EXIT")]
 UNTAGGED_CUES: list[Cue] = [(1000, 3000, "No language tag.")]
+NO_DURATION_CUES: list[Cue] = [
+    (1000, None, "Ends when the next cue starts."),
+    (2500, None, "Capped at five seconds."),
+    (20000, None, "Same start as the next cue."),
+    (20000, 22000, "Windows line breaks\r\nand a trailing one.\r\n"),
+    (30000, None, "Last cue."),
+]
+INVALID_UTF8_CUES: list[Cue] = [(1000, 3000, "Fine."), (4000, 6000, b"Caf\xe9 latin-1")]
 # Placeholder payloads for codecs that are only listed and rejected, never decoded.
 DUMMY_CUES: list[Cue] = [(1000, 3000, "dummy payload")]
 
@@ -102,6 +113,13 @@ FIXTURES = [
         container_format="mp4",
     ),
     FixtureSpec("no_subtitles.mkv", [AUDIO]),
+    FixtureSpec(
+        "edge_cases.mkv",
+        [
+            StreamSpec("subrip", NO_DURATION_CUES, language="eng", title="No durations"),
+            StreamSpec("subrip", INVALID_UTF8_CUES, language="eng", title="Invalid UTF-8"),
+        ],
+    ),
 ]
 
 
@@ -120,12 +138,13 @@ def _add_stream(container: OutputContainer, spec: StreamSpec) -> Stream:
     return stream
 
 
-def _packet(stream: Stream, payload: bytes, pts: int, duration: int, time_base: Fraction) -> StreamPacket:
+def _packet(stream: Stream, payload: bytes, pts: int, duration: int | None, time_base: Fraction) -> StreamPacket:
     packet = av.Packet(payload)
     packet.stream = stream
     packet.pts = pts
     packet.dts = pts
-    packet.duration = duration
+    if duration is not None:
+        packet.duration = duration
     packet.time_base = time_base
     return packet
 
@@ -150,7 +169,9 @@ def write_fixture(spec: FixtureSpec, directory: Path) -> Path:
                 audio_time_base = Fraction(1, AUDIO_RATE)
                 packets.append((0, position, _packet(stream, SILENCE, 0, len(SILENCE) // 2, audio_time_base)))
             for start, end, text in stream_spec.cues:
-                packets.append((start, position, _packet(stream, text.encode(), start, end - start, TIME_BASE)))
+                payload = text.encode() if isinstance(text, str) else text
+                duration = None if end is None else end - start
+                packets.append((start, position, _packet(stream, payload, start, duration, TIME_BASE)))
         # Interleave by start time, as a real muxer input would be.
         for _, _, packet in sorted(packets, key=lambda item: item[:2]):
             container.mux(packet)
