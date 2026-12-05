@@ -78,13 +78,43 @@ These decisions were agreed with the maintainer and take precedence over anythin
 | Scope of this run | Phases 1–5. Do **not** tag, publish a GitHub release, or publish to PyPI; leave that to the maintainer. |
 | Metadata | Use clearly marked `TODO` placeholders for the repository URL, issue tracker, documentation URL, and maintainer name/email. |
 
+### Development tooling and code quality
+
+The agent-facing summary of these rules lives in `AGENTS.md`; keep both in sync.
+
+| Topic | Decision |
+| --- | --- |
+| Formatter and import sorting | **Ruff only.** `ruff format` replaces black (black-compatible output) and Ruff's `I` rules replace isort. Do not add black or isort. |
+| Linter | Ruff with `select = ["ALL"]`. The initial ignore list is limited to rules that conflict with `ruff format` (per Ruff's docs, e.g. `COM812`); `D203`/`D213` are resolved by the docstring convention. Every further global ignore needs a comment explaining why. |
+| Line length | 120 for `ruff format` and `ruff check` (`line-length = 120`). `target-version = "py313"`. |
+| Docstrings | Google style (`[tool.ruff.lint.pydocstyle] convention = "google"`). Public modules, classes, and functions in `src/`, `tests/`, and `scripts/` have docstrings. |
+| Per-file ignores | `tests/**`: `S101` (assert) only, so tests otherwise meet the same bar (docstrings, no magic numbers, `__init__.py` in test packages). `scripts/**`: `S603`, `S607` (the fixture script calls ffmpeg/mkvmerge) and `INP001` (standalone scripts). `src/srt_translator/cli.py`: `FBT001`, `FBT002` (Typer builds flags from boolean parameters). Nothing else without a justified, separate commit. |
+| Type checker | **mypy only** (replaces Pyright). `strict = true` for `src/`, `tests/`, and `scripts/`, plus `warn_unreachable` and `enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool", "possibly-undefined"]`. `python_version = "3.13"`. |
+| Untyped libraries | The spike records which dependencies ship `py.typed`. Libraries without types (expected: `argostranslate`, `srt`) get narrow `[[tool.mypy.overrides]]` with `ignore_missing_imports = true` and are used only behind small typed adapter functions/classes, so `Any` does not leak into the rest of the code. |
+| Suppressions | Only `# noqa: CODE  # reason` and `# type: ignore[code]  # reason`; blanket forms are forbidden (Ruff `PGH`). Unused suppressions fail (`RUF100`, mypy `warn_unused_ignores`). The agent must not loosen tool configuration to make checks pass; any config change is its own commit with a justification in the message. |
+| Tool versions | Dev tools are declared with lower bounds in `[dependency-groups] dev`; exact versions come from `uv.lock`. Upgrading Ruff or mypy is a separate `build:` commit that also fixes any new findings. |
+| Dev dependencies | `ruff`, `mypy`, `pytest`, `pytest-cov`, `hypothesis`, `pre-commit`, `pip-audit`, and `respx` (if chosen over `httpx.MockTransport`). |
+| Pre-commit | `.pre-commit-config.yaml` with `repo: local` hooks that call `uv run --frozen ruff format`, `uv run --frozen ruff check --fix`, `uv run --frozen mypy` (`pass_filenames: false`), and `uv lock --check`, so hook versions match `uv.lock`. Hygiene hooks from `pre-commit/pre-commit-hooks`: trailing whitespace, end-of-file, mixed line endings, YAML/TOML checks, merge conflicts, large files (all excluding `tests/fixtures/`). `default_install_hook_types = [pre-commit, commit-msg]`. |
+| Commit messages | A `commit-msg` hook (e.g. `conventional-pre-commit`) enforces Conventional Commits. |
+| Task runner | None. The exact `uv run …` commands are documented in `AGENTS.md`, `README.md`, and `CONTRIBUTING.md`; `uv run pre-commit run --all-files` runs every static check. |
+| pytest | `--strict-markers`, `--strict-config`, `xfail_strict = true`, `filterwarnings = ["error"]` (with targeted, commented ignores for third-party warnings). Tests are split into `tests/unit/` and `tests/integration/`; the `integration` marker is deselected by default. |
+| Coverage | `pytest-cov` with branch coverage on `src/srt_translator`, `fail_under = 90`, enforced in CI (`uv run pytest --cov`). Integration tests do not count towards the threshold. |
+| Property-based tests | Hypothesis for pure logic: SRT parse → serialise round-trip, tag strip/restore, re-wrap (keeps line count and all words), and batching bounds. A deterministic CI profile (`derandomize = true`) is registered in `tests/conftest.py`. |
+| Line endings and editor settings | `.gitattributes`: `* text=auto eol=lf`, and `tests/fixtures/** binary` so CRLF/BOM/non-UTF-8 test inputs stay byte-exact. `.editorconfig`: UTF-8, LF, final newline, trimmed trailing whitespace, 4-space indentation for Python, 2-space for YAML/TOML/Markdown lists. |
+| Errors | `src/srt_translator/errors.py` defines `SrtTranslatorError` and subclasses (e.g. `InputError`, `MediaError`, `UnsupportedCodecError`, `NoSuitableStreamError`, `ModelError`, `TranslationError`, `OutputError`, `OutputClashError`, `OutputLockedError`). Library modules raise these and never print, call `sys.exit`, or raise `typer.Exit`. |
+| Output and logging | Only `cli.py` writes to the console (one `rich` `Console`; errors on stderr) and maps exceptions to messages and exit codes. Other modules use `logging.getLogger(__name__)` for debug detail. `--verbose` enables DEBUG logging via `RichHandler` on stderr; it is mutually exclusive with `--quiet`. The API key is never logged. |
+| Module boundaries | `av` is imported only in `media.py`; `argostranslate` and `httpx` only in `translation.py` / `models.py`; `typer` and `rich` only in `cli.py` (and a progress helper it owns); `text.py` and `srt_io.py` are pure (no network, no filesystem access beyond streams/paths passed in). Enforced by an AST test alongside the no-subprocess test. |
+| Security and dependency updates | Dependabot (weekly, grouped) for `github-actions` and `uv`. `pip-audit` runs against the locked dependencies in the CI lint job; the exact invocation (e.g. via `uv export`) and how packages from the PyTorch CPU index are handled are decided in step 2 and documented. Ruff's `S` rules cover bandit checks. |
+| CI layout | One `lint` job (ubuntu, Python 3.13): `uv lock --check`, `uv run pre-commit run --all-files`, `pip-audit`. The OS × Python matrix runs `uv run pytest --cov`, `uv build`, and the CLI smoke test. The integration test runs on one job per OS. |
+| Agent workflow | Write or update tests together with each change (tests first where practical). Before every commit run `uv run pre-commit run --all-files` and `uv run pytest --cov`; never commit with failing checks and never use `--no-verify`. When the plan is ambiguous or contradicts reality, do not guess: record the question in `docs/open-questions.md`, commit it, and stop to ask the maintainer. |
+
 ## Commit Workflow (mandatory)
 
 The implementing agent must make **many small, local commits** so the maintainer can follow progress and review or revert individual steps. Do not deliver all of the work as a single commit.
 
 - Commit after each completed, coherent step, at minimum once per numbered item in [Implementation Order](#implementation-order), and more often when a step is large.
 - Use Conventional Commits: `feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`, `ci:`, `build:`. Example: `feat(media): extract SubRip cues with PyAV`.
-- Each commit must leave the repository working: run the available checks (`uv run ruff check`, `uv run ruff format --check`, `uv run pyright`, `uv run pytest`) before committing, once those tools exist.
+- Each commit must leave the repository working: once the tooling exists (step 2), run `uv run pre-commit run --all-files` and `uv run pytest --cov` before committing. The `commit-msg` hook must pass; never use `--no-verify`.
 - Do not mix unrelated changes in one commit (e.g. a refactor plus a new feature, or code plus unrelated docs).
 - Record spike findings (supported wheels, codec behaviour, API notes) in a committed file such as `docs/spike-notes.md`.
 - Commit locally only. **Do not push**, tag, or publish.
@@ -101,7 +131,7 @@ The implementing agent must make **many small, local commits** so the maintainer
 - Failed translations silently return `""`, which produces empty cues.
 - SRT parsing splits text blocks on `"\n\n"`, which is fragile and can corrupt valid subtitle files or fail on them.
 - `pyproject.toml` requires Python `>=3.14` and has placeholder metadata.
-- There are no tests, CI workflows, public documentation, license, or contributor guidance.
+- There are no tests, CI workflows, linters, type checking, license, or contributor guidance. `README.md` has a short status and development section; `AGENTS.md` holds the rules for AI agents.
 
 ## Product Scope
 
@@ -135,6 +165,7 @@ This phase has the highest priority. Do not keep `subprocess.run`, shell-outs, `
    - Verify the argostranslate Python API for: reading the package index, installing a downloaded `.argosmodel` with `install_from_path`, loading `en → fr`, pivoting (e.g. `de → en → fr`), and translating strings.
    - List every directory and environment variable used by argostranslate, stanza, spacy, and minisbd for models and caches, and how to redirect each under the model directory.
    - Confirm that, once models are installed, translation needs no network access and spawns no subprocesses.
+   - Record which runtime dependencies ship type information (`py.typed` or stubs) for the mypy configuration.
 
 2. Replace FFprobe stream discovery with PyAV (`media.py`):
 
@@ -187,8 +218,9 @@ This phase has the highest priority. Do not keep `subprocess.run`, shell-outs, `
    src/srt_translator/
      __init__.py
      __main__.py
-     cli.py
+     cli.py         # the only module that prints, exits, or imports typer/rich
      config.py
+     errors.py      # SrtTranslatorError hierarchy
      srt_io.py
      media.py
      translation.py
@@ -197,10 +229,12 @@ This phase has the highest priority. Do not keep `subprocess.run`, shell-outs, `
    ```
 
 2. Point `[project.scripts]` in `pyproject.toml` to the real Typer application (e.g. `srt_translator.cli:app`).
-3. Delete `translate_en_to_fr.py` once its behaviour has been ported.
-4. Verify that `uv run srt-translator --help` and `uv run python -m srt_translator --help` run the real CLI.
+3. Do not copy the legacy `subprocess` code into `src/`. Keep `translate_en_to_fr.py` only as a reference, excluded from Ruff and mypy (`extend-exclude` / `exclude`, with a comment saying it is removed in step 7), and delete it once its behaviour has been reimplemented.
+4. Verify that `uv run srt-translator --help` and `uv run python -m srt_translator --help` run the packaged CLI.
 5. Keep top-level repository files limited to configuration, documentation, and project tooling.
 6. Set `requires-python = ">=3.13"`, update `.python-version` to `3.13`, and regenerate `uv.lock`.
+7. Set up the development tooling from [Development tooling and code quality](#development-tooling-and-code-quality): the dev dependency group, Ruff, mypy, pytest and coverage configuration in `pyproject.toml`, `.pre-commit-config.yaml` (including the `commit-msg` hook), `.gitattributes`, and `.editorconfig`. Install the hooks with `uv run pre-commit install`. Each of these is its own small commit, and the repository passes every check after each one.
+8. Add `errors.py` with the exception hierarchy and wire `cli.py` to map exceptions to exit codes and messages.
 
 ## Phase 3: Make Translation Reliable
 
@@ -225,6 +259,7 @@ This phase has the highest priority. Do not keep `subprocess.run`, shell-outs, `
    --subtitle-stream      Media only: exact container stream index
    --models-dir           Model and cache storage directory
    --quiet                Only print errors
+   --verbose              Debug logging to stderr (exclusive with --quiet)
    ```
 
    Precedence: CLI option > environment variable > default. No `.env` file is read.
@@ -240,7 +275,7 @@ This phase has the highest priority. Do not keep `subprocess.run`, shell-outs, `
 
 ## Phase 4: Tests and Quality Controls
 
-1. Add `pytest` and test fixtures as development dependencies (`[dependency-groups] dev`).
+1. Use the dev tooling set up in Phase 2 (pytest, pytest-cov, Hypothesis, Ruff, mypy, pre-commit). Keep branch coverage of `src/srt_translator` at 90 % or more.
 2. Cover:
 
    - SRT parsing and serialisation, including BOM, CRLF, and non-UTF-8 input with and without `--encoding`.
@@ -257,14 +292,22 @@ This phase has the highest priority. Do not keep `subprocess.run`, shell-outs, `
    - SubRip packet extraction (timing and raw text), and clear rejection of non-SubRip and bitmap streams.
    - Temporary-file cleanup, output-file conflicts, in-run output clashes, `--output`/`--output-dir`, `--keep-source`, and `--force`.
    - Multiple inputs with one failing file, and exit codes.
-   - CLI help and core command behaviour (use `typer.testing.CliRunner`).
+   - CLI help and core command behaviour (use `typer.testing.CliRunner`), including `--verbose`/`--quiet` exclusivity and that the API key never appears in output or logs.
+   - Exception-to-exit-code mapping in `cli.py`.
+   - Hypothesis properties for the pure logic listed in [Development tooling and code quality](#development-tooling-and-code-quality).
 
 3. Use small committed synthetic media fixtures in `tests/fixtures/`, generated by `scripts/make_fixtures.py` (see [Decisions](#testing-ci-and-release)), covering at least: one SubRip stream; multiple SubRip streams with different languages, SDH and forced flags; missing language tags; an ASS stream; a bitmap stream (PGS or VobSub). Use fake PyAV objects where a fixture is impractical.
-4. Add a regression test that asserts application code in `src/` never imports `subprocess` or calls `os.system`/`os.popen` (e.g. by scanning with AST).
-5. Add an integration test, marked `@pytest.mark.integration`, that runs a real Argos `en → fr` translation on a small SRT. Skip it by default locally; run it in CI on one job per OS with the model directory cached.
-6. Add Ruff for formatting and linting.
-7. Add Pyright for type checking.
-8. Add GitHub Actions for pull requests and pushes. Run lint, type checks, unit tests, the package build (`uv build`), and a CLI smoke test on a matrix of `ubuntu-latest`, `macos-latest`, and `windows-latest` × Python 3.13 and 3.14. Cache uv and Argos model artefacts. Do not use Docker services.
+4. Add AST-based regression tests that assert application code in `src/`:
+   - never imports `subprocess` or calls `os.system`/`os.popen`/`os.exec*`/`os.spawn*`;
+   - respects the module boundaries (which modules may import `av`, `argostranslate`, `httpx`, `typer`, `rich`);
+   - does not call `print`, `sys.exit`, or `typer.Exit` outside `cli.py`.
+5. Add an integration test in `tests/integration/`, marked `@pytest.mark.integration`, that runs a real Argos `en → fr` translation on a small SRT. Deselected by default locally; run it in CI on one job per OS with the model directory cached.
+6. Add `.github/workflows/ci.yml` for pull requests and pushes, without Docker services:
+   - `lint` job (ubuntu, Python 3.13): `uv lock --check`, `uv run pre-commit run --all-files` (Ruff format check, Ruff lint, mypy, hygiene hooks), and `pip-audit`.
+   - `test` matrix (`ubuntu-latest`, `macos-latest`, `windows-latest` × Python 3.13 and 3.14): `uv run pytest --cov`, `uv build`, and a CLI smoke test (`uv run srt-translator --help`).
+   - `integration` job per OS (Python 3.14) with the model directory cached.
+   - Cache uv artefacts.
+7. Add `.github/dependabot.yml` (weekly, grouped) for `github-actions` and `uv`.
 
 ## Phase 5: Open-Source Readiness
 
@@ -302,6 +345,8 @@ This phase has the highest priority. Do not keep `subprocess.run`, shell-outs, `
    .github/PULL_REQUEST_TEMPLATE.md
    ```
 
+   `CONTRIBUTING.md` repeats the development commands and rules from `AGENTS.md` for humans (setup, `pre-commit install`, checks, Conventional Commits, suppression policy, coverage threshold). The PR template has a checklist for them.
+
 5. Add small, synthetic, copyright-safe example files and test fixtures. Do not include copyrighted film or television subtitles without clear redistribution rights.
 6. Adopt semantic versioning and add `CHANGELOG.md` (Keep a Changelog format) with an `Unreleased` section.
 7. Prepare `.github/workflows/release.yml` (PyPI trusted publishing, triggered only by `v*` tags) with a `TODO` to configure the trusted publisher. **Do not** create tags, releases, or publish anything.
@@ -311,13 +356,13 @@ This phase has the highest priority. Do not keep `subprocess.run`, shell-outs, `
 Make at least one commit at the end of each step (see [Commit Workflow](#commit-workflow-mandatory)).
 
 1. Run the PyAV and argostranslate compatibility spike for Python 3.13+ (Linux runtime; macOS/Windows via resolution); commit `docs/spike-notes.md`.
-2. Move the real CLI into the installable package, fix the console entry point, bump `requires-python`, configure the CPU-only torch index and uv platform `environments`, and add Ruff/Pyright/pytest dev tooling.
+2. Set up the package skeleton and tooling, in several small commits: bump `requires-python`, configure the CPU-only torch index and uv platform `environments`, add the dev dependency group and the Ruff/mypy/pytest/coverage configuration (excluding the legacy script), pre-commit with the `commit-msg` hook, `.gitattributes`, and `.editorconfig`; then add `cli.py` (Typer app with `srt`, `media`, `streams` stubs), `__main__.py`, `errors.py`, and point the console entry point at `srt_translator.cli:app`. Every check passes at the end of each commit.
 3. Introduce the structured SRT parser/serialiser, encoding handling, and the text-processing rules (tags, music, multiline), with tests.
-4. Add the media fixtures and their generator script; replace the `subprocess.run` media discovery and extraction with PyAV packet demuxing and structured subtitle objects; add the `streams` command, with tests.
+4. Add the media fixtures and their generator script; reimplement the legacy media discovery and extraction with PyAV packet demuxing and structured subtitle objects; add the `streams` command, with tests.
 5. Implement the `Translator` protocol, local Argos translation with model/cache management, download progress and pivoting, and the `--endpoint` HTTP translator with batching and retries, with tests.
-6. Implement the `srt` and `media` subcommands, multiple inputs, output naming, `--output-dir`, clash detection, `--force`, `--keep-source`, atomic writes, progress/`--quiet`, and exit codes.
-7. Delete `translate_en_to_fr.py`, `docker-compose.yml`, and all Docker-first instructions.
-8. Add the no-subprocess regression test, the integration test, and the GitHub Actions CI matrix.
+6. Implement the `srt` and `media` subcommands, multiple inputs, output naming, `--output-dir`, clash detection, `--force`, `--keep-source`, atomic writes, progress/`--quiet`/`--verbose`, and exit codes.
+7. Delete `translate_en_to_fr.py` (and its Ruff/mypy exclusions), `docker-compose.yml`, and all Docker-first instructions.
+8. Add the AST regression tests (no subprocess, module boundaries, no printing outside `cli.py`), the integration test, the GitHub Actions CI workflow (lint job + test matrix), and Dependabot.
 9. Add the README, license, project metadata, changelog, community documentation, and the (untriggered) release workflow.
 10. Final pass: run all checks, verify the Definition of Done, and summarise remaining TODO placeholders for the maintainer. Do not tag or publish.
 
@@ -333,6 +378,8 @@ Make at least one commit at the end of each step (see [Commit Workflow](#commit-
 - Translation is batched (remote) and shows a progress bar on a TTY.
 - Errors are actionable and exit codes follow the agreed convention. The tool never silently produces empty subtitle content or incomplete output files.
 - Automated checks run on every pull request on Linux, macOS, and Windows × Python 3.13 and 3.14, without Docker.
+- `uv run pre-commit run --all-files` (Ruff format, Ruff lint with `ALL`, mypy strict, hygiene hooks) and `uv run pytest --cov` (branch coverage ≥ 90 %) pass, with no blanket or unexplained suppressions.
+- `AGENTS.md`, `CONTRIBUTING.md`, and the plan agree on commands and rules.
 - A new user can run the documented Python command without Docker, FFmpeg, FFprobe, or a separately started translation server.
 - Repository documentation, MIT licensing, security reporting, and contribution guidance are ready for a public release, with TODO placeholders clearly listed for the maintainer.
 - The work is recorded as a series of small Conventional Commits, not a single commit, and nothing has been pushed, tagged, or published.
