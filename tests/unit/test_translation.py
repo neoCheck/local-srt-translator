@@ -155,6 +155,12 @@ def test_remote_settings_reject_invalid_limits(retries: int, batch_size: int, ma
         RemoteSettings(ENDPOINT, EN_FR, retries=retries, batch_size=batch_size, max_chars=max_chars)
 
 
+def test_remote_settings_reject_the_same_language() -> None:
+    """Translating into the source language is a configuration error, as in local mode."""
+    with pytest.raises(ConfigError, match=r"The source and target languages are the same \(fr\)\."):
+        RemoteSettings(ENDPOINT, LanguagePair("fr", "fr"))
+
+
 def test_remote_settings_hide_the_api_key() -> None:
     """The API key does not appear in the settings' representation (e.g. in tracebacks or logs)."""
     assert API_KEY not in repr(RemoteSettings(ENDPOINT, EN_FR, api_key=API_KEY))

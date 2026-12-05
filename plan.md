@@ -52,6 +52,7 @@ These decisions were agreed with the maintainer and take precedence over anythin
 | Language pairs | Allow Argos pivoting through English (e.g. `de → en → fr`): install both packages if needed and tell the user quality may be lower. Installed packages are used whenever they cover the pair, directly or through English, so no network access is needed; the package index is fetched only when something is missing, and then a direct package is preferred to a pivot. The same source and target language, or a pair no package covers even through English, is a configuration error (exit `2`) listing the available languages. |
 | Multiline cues | Lines starting with a dialogue dash (`-`) are translated separately, one per speaker, keeping the dash. Other multiline cues are joined with a space, translated, then re-wrapped to the original line count at word boundaries. |
 | Music / formatting cues | Cues containing `♪` or `♫` are copied unchanged. Inline HTML-style tags (`<i>`, `<b>`, `<u>`, `<font …>`) are stripped before translation; if the whole cue (or dialogue line) was wrapped in a single tag it is re-wrapped afterwards, otherwise inner formatting is lost (documented). ASS override tags (`{\…}`) are stripped; leading ones (e.g. `{\an8}`) are re-prepended to the translated text, inner ones are dropped (documented). Formatting-only cues are copied unchanged and not sent for translation. Truly empty cues (empty or whitespace-only content) are dropped, the remaining cues are reindexed, and the count is logged at DEBUG level, because `srt.compose()` cannot keep empty cues (`docs/spike-notes.md` §11). |
+| Speaker labels | An upper-case speaker label at the start of a cue or dialogue line (e.g. `JOHN:`, `MAN 2:`, `DR. SMITH:`; at most 30 characters, at least two letters, no lower-case letters) is kept untranslated: it is set aside, the rest is translated, and the label is put back unchanged. Argos otherwise drops such labels. |
 | Formatting-loss warning | Count cues whose inner formatting was dropped and print one per-file summary warning (e.g. "12 cues lost inner formatting"); no per-cue messages. Suppressed by `--quiet`. |
 | Progress | Show a `rich.progress` bar only when stdout is a TTY; otherwise print plain summary lines. `--quiet` suppresses everything except errors. |
 | Exit codes | `0` success, `1` one or more files failed, `2` usage/configuration error (Typer default), `130` on Ctrl-C. |
@@ -227,6 +228,7 @@ This phase has the highest priority. Do not keep `subprocess.run`, shell-outs, `
      media.py
      translation.py
      models.py
+     pipeline.py    # one file: read or extract cues, translate them, write the output atomically
      text.py        # tag stripping/restoring, music detection, multiline handling
      languages.py   # ISO 639 language-tag matching for stream selection
    ```

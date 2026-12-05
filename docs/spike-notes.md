@@ -221,6 +221,28 @@ I used `unshare -rn`, which gives the process no network at all, together with a
 - `srt.Subtitle(index, start, end, content, proprietary="")` uses `timedelta` for times.
 - **`srt.compose()` drops cues with empty content** (with the default `reindex=True`), and `strict=True` (the default) collapses blank lines inside a cue. A cue that is empty in the output also disappears when the file is parsed again. Decided: drop truly empty cues and reindex (`plan.md` → Music / formatting cues).
 - Malformed blocks are not always rejected. `parse()` on `"…Hi\n\ngarbage here\n\n2…"` folded the garbage into the previous cue (`"Hi\n\ngarbage here"`). Tests in step 3 should cover this case.
+- `compose()` with `reindex=True` (the default) also **sorts** cues by time and **silently drops** cues whose start is not before their end. `compose_srt()` in `srt_io.py` therefore numbers the cues itself and calls `compose(..., reindex=False)`.
+
+## 12. OS-level shared libraries (Phase 1 step 5)
+
+Checked on 2026-12-05 against the wheels in `uv.lock` (torch 2.15.0, onnxruntime 1.32.0, ctranslate2 4.9.2, av 19.0.2, spacy 3.8.18, numpy 2.5.5). On Linux I read `/proc/self/maps` after a real `srt-translator media` run (`en → fr`). For Windows and macOS I listed the DLL imports (`pefile`) and Mach-O load commands (`macholib`) of every binary in the wheels, leaving out libraries the wheels bundle.
+
+| Platform | Libraries loaded from the system | Notes |
+| --- | --- | --- |
+| Linux x86_64 | glibc (`libc`, `libm`, `libmvec`, `libpthread`, `libdl`, `librt`, `libutil`), `libstdc++.so.6`, `libgcc_s.so.1`, `libz.so.1` | 171 other shared libraries come from the wheels (FFmpeg in `av.libs`, OpenMP in `torch/lib` and `ctranslate2.libs`, ...). av, torch and onnxruntime wheels are `manylinux_2_28`, so **glibc 2.28** is the minimum. torch's bundled `libgfortran` links the system `libquadmath`, but it was not loaded during translation. |
+| macOS 14+ arm64 | `/usr/lib` (`libSystem`, `libc++`, `libz`, `libbz2`, `libiconv`, `libobjc`, `libsqlite3`) and `/System/Library/Frameworks` (Accelerate, Metal, CoreML, AVFoundation, ...) | All part of macOS: nothing to install. |
+| Windows x64 | `msvcp140.dll`, `msvcp140_1.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`, `vcruntime140_threads.dll`, plus Windows system DLLs | Not bundled by torch, onnxruntime, ctranslate2, spacy or thinc (numpy and sentencepiece bundle their own `msvcp140`). Python ships only `vcruntime140*.dll`, so the **Visual C++ Redistributable 2015–2022 (x64)** is required. `vcruntime140_threads.dll` (torch) needs a 2022 version of it. |
+
+uv's errors on Linux systems that are too old or use musl (`uv sync --frozen --dry-run --python-platform …`):
+
+```text
+# x86_64-manylinux_2_17 (glibc 2.17, e.g. CentOS 7)
+hint: You're on Linux (`manylinux_2_17_x86_64`), but `torch` (v2.15.0+cpu) only has wheels for the following platforms: `manylinux_2_28_x86_64`, `win_amd64` …
+# x86_64-unknown-linux-musl (e.g. Alpine)
+hint: You're on Linux (`musllinux_1_2_x86_64`), but `torch` (v2.15.0+cpu) only has wheels for the following platforms: `manylinux_2_28_x86_64`, `win_amd64` …
+```
+
+The longest path in these Windows wheels is 130 characters (a torch licence file), well within the 260-character limit for a normal install location.
 
 ## Recommended configuration for step 2
 

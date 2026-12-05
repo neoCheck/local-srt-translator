@@ -11,6 +11,7 @@ import zipfile
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from types import SimpleNamespace
+from typing import NoReturn
 
 import httpx
 import pytest
@@ -825,3 +826,29 @@ def test_adapter_reports_translation_failures(fake_argos: Path, text: str, messa
 
     with pytest.raises(TranslationError, match=message):
         translate(text)
+
+
+@pytest.mark.parametrize(
+    ("platform", "hint"),
+    [
+        ("win32", "Install the Microsoft Visual C++ Redistributable for x64"),
+        ("linux", "Check the system requirements in the README"),
+    ],
+)
+def test_load_argos_reports_missing_native_libraries(
+    platform: str, hint: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A native library that fails to load (e.g. no Visual C++ runtime on Windows) is a model error with a hint."""
+
+    def fail() -> NoReturn:
+        msg = '[WinError 126] The specified module could not be found. Error loading "c10.dll"'
+        raise OSError(msg)
+
+    monkeypatch.setattr(models, "_import_argostranslate", fail)
+    monkeypatch.setattr(sys, "platform", platform)
+
+    with pytest.raises(ModelError, match="Cannot load the local translation libraries") as excinfo:
+        models.load_argos(tmp_path / "models")
+
+    assert "OSError: [WinError 126]" in str(excinfo.value)
+    assert hint in str(excinfo.value)

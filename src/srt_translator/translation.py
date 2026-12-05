@@ -197,11 +197,14 @@ class RemoteSettings:
         """Validate the settings.
 
         Raises:
-            ConfigError: If the endpoint is not an HTTP(S) URL, or a limit is out of range.
+            ConfigError: If the endpoint is not an HTTP(S) URL, both languages are the same, or a limit is out of range.
         """
         url = urlsplit(self.endpoint)
         if url.scheme not in {"http", "https"} or not url.netloc:
             msg = f"The endpoint must be an http:// or https:// URL, not {self.endpoint!r}."
+            raise ConfigError(msg)
+        if self.pair.source == self.pair.target:
+            msg = f"The source and target languages are the same ({self.pair.source})."
             raise ConfigError(msg)
         if self.retries < 0:
             msg = f"The number of retries cannot be negative ({self.retries})."

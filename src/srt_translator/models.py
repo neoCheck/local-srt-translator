@@ -234,9 +234,26 @@ def load_argos(models_dir: Path) -> ArgosLibrary:
 
     Returns:
         The installed argostranslate library.
+
+    Raises:
+        ModelError: If argostranslate or a native library it loads (PyTorch, CTranslate2, ...) cannot be imported.
     """
     configure_environment(models_dir)
-    return _InstalledArgos(_import_argostranslate())
+    try:
+        modules = _import_argostranslate()
+    except (ImportError, OSError) as exc:
+        msg = f"Cannot load the local translation libraries ({type(exc).__name__}: {exc}). {_native_library_hint()}"
+        raise ModelError(msg) from exc
+    return _InstalledArgos(modules)
+
+
+def _native_library_hint() -> str:
+    if sys.platform == "win32":
+        return (
+            "Install the Microsoft Visual C++ Redistributable for x64 (winget install Microsoft.VCRedist.2015+.x64), "
+            "then retry."
+        )
+    return "Check the system requirements in the README, or reinstall srt-translator."
 
 
 def find_route(pair: LanguagePair, packages: Collection[LanguagePair]) -> ModelRoute | None:

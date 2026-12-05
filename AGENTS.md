@@ -11,7 +11,7 @@ The project is being rebuilt according to `plan.md`. Follow its **Implementation
 ## Layout (target)
 
 ```text
-src/srt_translator/   application package (cli, config, errors, srt_io, media, translation, models, text, languages)
+src/srt_translator/   application package (cli, config, errors, srt_io, media, translation, models, pipeline, text, languages)
 tests/unit/           fast tests, no network
 tests/integration/    real Argos translation, marked `integration`, deselected by default
 tests/fixtures/       tiny synthetic media/SRT fixtures (byte-exact, binary in git)
