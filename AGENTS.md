@@ -1,0 +1,103 @@
+# AGENTS.md
+
+Instructions for AI coding agents working in this repository. `plan.md` is the authoritative plan: its **Decisions** tables take precedence over anything here. Keep this file in sync with `plan.md` and `CONTRIBUTING.md`.
+
+## Project
+
+`srt-translator` is a Python CLI that translates SubRip (`.srt`) subtitles, either from standalone files or from the SubRip stream embedded in a media file. Translation runs locally and in-process with Argos Translate by default; `--endpoint` switches to a remote LibreTranslate-compatible HTTP API.
+
+The project is being rebuilt according to `plan.md`. Follow its **Implementation Order** one step at a time.
+
+## Layout (target)
+
+```text
+src/srt_translator/   application package (cli, config, errors, srt_io, media, translation, models, text)
+tests/unit/           fast tests, no network
+tests/integration/    real Argos translation, marked `integration`, deselected by default
+tests/fixtures/       tiny synthetic media/SRT fixtures (byte-exact, binary in git)
+scripts/              dev scripts (e.g. make_fixtures.py), never imported by src/
+docs/                 spike-notes.md, open-questions.md
+translate_en_to_fr.py legacy reference script; excluded from checks; deleted in step 7
+```
+
+## Commands
+
+Use `uv` for everything. Do not call `pip`, `python -m venv`, black, isort, or Pyright.
+
+```bash
+uv sync                                   # install runtime + dev dependencies
+uv run pre-commit install                 # installs pre-commit and commit-msg hooks
+uv run pre-commit run --all-files         # ruff format, ruff check, mypy, hygiene hooks, uv lock --check
+uv run ruff format                        # format (replaces black)
+uv run ruff check --fix                   # lint, including import sorting (replaces isort)
+uv run mypy                               # strict type checking (src, tests, scripts)
+uv run pytest --cov                       # unit tests with branch coverage (fail under 90 %)
+uv run pytest -m integration              # real Argos en→fr test (downloads a model once)
+uv run srt-translator --help              # smoke test
+uv build                                  # build sdist + wheel
+```
+
+These commands exist once Implementation Order step 2 is complete. Before that, only the spike (step 1) is in progress.
+
+## Before every commit
+
+1. `uv run pre-commit run --all-files` passes.
+2. `uv run pytest --cov` passes, with coverage at or above 90 %.
+3. The commit is small, coherent, and uses a Conventional Commit message (`feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`, `ci:`, `build:`), e.g. `feat(media): extract SubRip cues with PyAV`. The `commit-msg` hook enforces this.
+
+Never commit with failing checks. Never use `--no-verify`. Commit at least once per Implementation Order step, and more often for large steps.
+
+## Tooling rules
+
+- **Formatting and imports:** Ruff only (`ruff format`, Ruff `I` rules). Line length 120, target `py313`.
+- **Linting:** Ruff `select = ["ALL"]`, Google docstring convention. Per-file ignores are limited to:
+  - `tests/**`: `S101`;
+  - `scripts/**`: `S603`, `S607`, `INP001`;
+  - `src/srt_translator/cli.py`: `FBT001`, `FBT002`.
+- **Types:** mypy `strict = true` everywhere, plus `warn_unreachable` and extra error codes (see `plan.md`). Untyped libraries (e.g. `argostranslate`, `srt`) get narrow `ignore_missing_imports` overrides and are used only behind small typed adapters, so `Any` does not leak.
+- **Suppressions:** only `# noqa: CODE  # reason` and `# type: ignore[code]  # reason`. No blanket `# noqa` or `# type: ignore`. Unused suppressions fail the checks.
+- **Do not loosen configuration to make checks pass.** Fix the code instead. If a config change is truly needed, make it a separate commit explaining why.
+- **Tool upgrades:** Ruff/mypy versions come from `uv.lock`. Upgrading one is its own `build:` commit that fixes any new findings.
+- **Dependencies:** lower bounds in `pyproject.toml` (upper bounds on majors where sensible), exact versions in `uv.lock`. No `==` pins. Declare every package you import directly.
+
+## Code conventions
+
+- Python `>=3.13`. Use modern syntax (`X | None`, `list[str]`, `type` aliases, `pathlib`).
+- Typer options use the `Annotated[...]` style.
+- Errors: raise subclasses of `SrtTranslatorError` from `errors.py`. Library modules never print, call `sys.exit`, or raise `typer.Exit`.
+- Output: only `cli.py` writes to the console (one `rich` `Console`, errors on stderr) and maps exceptions to exit codes (`0` success, `1` a file failed, `2` usage/config error, `130` Ctrl-C).
+- Logging: other modules use `logging.getLogger(__name__)`. `--verbose` enables DEBUG. Never log the API key.
+- Never silently replace a failed translation with `""`. Never leave partial output files (write to a temp file, then `os.replace`).
+- Output files are UTF-8 without BOM and use LF line endings on every OS.
+
+## Architecture boundaries
+
+These are enforced by AST tests:
+
+- No `subprocess`, `os.system`, `os.popen`, `os.exec*`, or `os.spawn*` anywhere in `src/`. No FFmpeg/FFprobe executables, no Docker.
+- `av` is imported only in `media.py`.
+- `argostranslate` and `httpx` are imported only in `translation.py` / `models.py`. `argostranslate` is imported lazily, **after** the model/cache environment variables are set.
+- `typer` and `rich` are imported only in `cli.py` (and a progress helper owned by it).
+- `text.py` and `srt_io.py` are pure: no network access, and no filesystem access beyond the streams/paths passed in.
+- Only SubRip embedded streams are supported. Other codecs are rejected with a clear error before any output is written.
+
+## Testing rules
+
+- Write or update tests together with every change (tests first where practical).
+- Unit tests never touch the network or download models. Use fakes for Argos and `httpx.MockTransport`/`respx` for HTTP. Never use real sleeps (inject the clock/sleeper).
+- Use Hypothesis for pure logic (SRT round-trip, tag strip/restore, re-wrap, batching bounds).
+- pytest runs with `--strict-markers`, `--strict-config`, `xfail_strict`, and warnings as errors.
+- Tests must pass on Linux, macOS, and Windows. Use `pathlib`, compare bytes for line-ending checks, and do not assume a POSIX shell.
+- Media fixtures are generated by `scripts/make_fixtures.py` and committed. Do not edit them by hand. Never commit copyrighted subtitles.
+
+## Forbidden actions
+
+- Do not push, tag, create releases, or publish to PyPI.
+- Do not add Docker, Docker Compose, or a LibreTranslate server to the runtime.
+- Do not commit `.venv`, `.idea`, caches, downloaded models, or build artefacts.
+- Do not add `.env` support.
+- Do not add black, isort, Pyright, or a task runner (Makefile, nox, poe).
+
+## When in doubt
+
+If `plan.md` is ambiguous or contradicts what you find (e.g. a library API differs), do not guess. Record the question, context, and options in `docs/open-questions.md`, commit it (`docs: ...`), and stop to ask the maintainer.
