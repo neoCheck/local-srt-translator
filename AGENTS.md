@@ -16,7 +16,7 @@ tests/unit/           fast tests, no network
 tests/integration/    real Argos translation, marked `integration`, deselected by default
 tests/fixtures/       tiny synthetic media/SRT fixtures (byte-exact, binary in git)
 scripts/              dev scripts (e.g. make_fixtures.py), never imported by src/
-docs/                 spike-notes.md, open-questions.md
+docs/                 spike-notes.md, open-questions.md (only while questions are open)
 translate_en_to_fr.py legacy reference script; excluded from checks; deleted in step 7
 ```
 
@@ -105,7 +105,7 @@ These are enforced by AST tests:
 
 - No `subprocess`, `os.system`, `os.popen`, `os.exec*`, or `os.spawn*` anywhere in `src/`. No FFmpeg/FFprobe executables, no Docker.
 - `av` is imported only in `media.py`.
-- `argostranslate` and `httpx` are imported only in `translation.py` / `models.py`. `argostranslate` is imported lazily, **after** the model/cache environment variables are set.
+- `argostranslate` and `httpx` are imported only in `translation.py` / `models.py`. `argostranslate` is imported lazily, **after** the model/cache environment variables are set, including `ARGOS_CHUNK_TYPE=MINISBD` (never `SPACY`).
 - `typer` and `rich` are imported only in `cli.py` (and a progress helper owned by it).
 - `text.py` and `srt_io.py` are pure: no network access, and no filesystem access beyond the streams/paths passed in.
 - Only SubRip embedded streams are supported. Other codecs are rejected with a clear error before any output is written.
@@ -130,4 +130,4 @@ These are enforced by AST tests:
 
 ## When in doubt
 
-If `plan.md` is ambiguous or contradicts what you find (e.g. a library API differs), do not guess. Record the question, context, and options in `docs/open-questions.md`, commit it (`docs: ...`), and stop to ask the maintainer.
+If `plan.md` is ambiguous or contradicts what you find (e.g. a library API differs), do not guess. Record the question, context, and options in `docs/open-questions.md`, commit it (`docs: ...`), and stop to ask the maintainer. Once answered, record the decision in `plan.md` and remove the entry (delete the file when it is empty).
