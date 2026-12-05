@@ -55,7 +55,7 @@ With `--endpoint`, cues are sent to a [LibreTranslate](https://libretranslate.co
 
 ## Requirements
 
-A normal run needs **no** LibreTranslate server, Docker, FFmpeg, or FFprobe executable. The only network access is the one-time model download (and the service itself if you use `--endpoint`).
+A normal run needs **no** translation server, FFmpeg, or FFprobe executable. The only network access is the one-time model download (and the service itself if you use `--endpoint`).
 
 ### Python packages
 
@@ -103,10 +103,6 @@ or download [`vc_redist.x64.exe`](https://aka.ms/vs/17/release/vc_redist.x64.exe
 | `You're on macOS (macosx_13_0_arm64), but torch ... only has wheels for ... macosx_14_0_arm64` | macOS 13 or older: upgrade to macOS 14 or later. |
 | `You're on Linux (manylinux_2_17_x86_64), but torch ... only has wheels for ... manylinux_2_28_x86_64` | glibc older than 2.28 (e.g. Ubuntu 18.04, CentOS 7): use a newer distribution. |
 | `You're on Linux (musllinux_1_2_x86_64), but torch ...` | musl-based distribution (e.g. Alpine): use a glibc-based one. |
-
-## Legacy script
-
-`translate_en_to_fr.py` is the previous implementation, kept as a reference until a later step of the plan deletes it. It needs `ffmpeg` and `ffprobe` on `PATH` and a LibreTranslate server at `http://localhost:5001` (started with `docker compose up -d`). Use `srt-translator media` instead.
 
 ## Development
 

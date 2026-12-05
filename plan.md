@@ -123,7 +123,9 @@ The implementing agent must make **many small, local commits** so the maintainer
 - Work on a feature branch per feature/phase/step. Push **only that branch** and open a draft PR against `master` (`gh pr create --draft`) with a description under 1000 characters unless more is truly needed (see `AGENTS.md` → Pull requests). **Do not push to `master`**, tag, publish, or merge PRs.
 - Do not commit generated artefacts, downloaded translation models, `.venv`, `.idea`, or caches. The small synthetic media fixtures in `tests/fixtures/` are the only exception.
 
-## Current State
+## Starting State
+
+The repository before the rebuild, kept for context. `translate_en_to_fr.py` and `docker-compose.yml` were deleted in Implementation Order step 7.
 
 - The working Typer CLI is in `translate_en_to_fr.py`, but the installed `srt-translator` command points to the placeholder implementation in `src/srt_translator/__init__.py`.
 - The current implementation extracts subtitles from media files, although some documentation and docstrings describe SRT input.

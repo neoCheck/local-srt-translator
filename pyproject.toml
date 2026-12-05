@@ -70,8 +70,6 @@ dev = [
 [tool.ruff]
 line-length = 120
 target-version = "py313"
-# Legacy reference script, deleted in Implementation Order step 7.
-extend-exclude = ["translate_en_to_fr.py"]
 
 [tool.ruff.lint]
 select = ["ALL"]

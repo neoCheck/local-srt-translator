@@ -17,7 +17,6 @@ tests/integration/    real Argos translation, marked `integration`, deselected b
 tests/fixtures/       tiny synthetic media/SRT fixtures (byte-exact, binary in git)
 scripts/              dev scripts (e.g. make_fixtures.py), never imported by src/
 docs/                 spike-notes.md, open-questions.md (only while questions are open)
-translate_en_to_fr.py legacy reference script; excluded from checks; deleted in step 7
 ```
 
 ## Commands
