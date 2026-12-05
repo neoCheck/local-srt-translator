@@ -6,15 +6,107 @@ readme = "README.md"
 authors = [
     { name = "neoCheck", email = "14214370+neoCheck@users.noreply.github.com" }
 ]
-requires-python = ">=3.14"
+requires-python = ">=3.13,<3.15"
+classifiers = [
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+]
 dependencies = [
-    "httpx>=0.28.1",
-    "typer>=0.27.1",
+    "argostranslate>=1.11,<2",
+    "av>=19,<20",
+    "httpx>=0.28,<1",
+    "platformdirs>=4",
+    "rich>=13",
+    "srt>=3.5,<4",
+    # Not imported: pulled in by argostranslate -> stanza. Declared directly so that
+    # [tool.uv.sources] can point it at the CPU-only PyTorch index.
+    "torch>=2.5",
+    "typer>=0.15",
 ]
 
 [project.scripts]
-srt-translator = "srt_translator:main"
+srt-translator = "srt_translator.cli:app"
 
 [build-system]
-requires = ["uv_build>=0.12.2,<0.13.0"]
+requires = ["uv_build>=0.13,<0.14"]
 build-backend = "uv_build"
+
+[tool.uv]
+# Supported platforms: torch and onnxruntime publish no Intel macOS wheels, and only
+# macOS 14+ wheels for Apple Silicon (docs/spike-notes.md §1).
+environments = [
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "sys_platform == 'win32' and platform_machine == 'AMD64'",
+]
+required-environments = [
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "sys_platform == 'win32' and platform_machine == 'AMD64'",
+]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[dependency-groups]
+dev = [
+    "hypothesis>=6.140",
+    "mypy>=1.18",
+    "pip-audit>=2.9",
+    "pre-commit>=4.4",
+    "pytest>=8.4",
+    "pytest-cov>=7",
+    "ruff>=0.14",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+# Legacy reference script, deleted in Implementation Order step 7.
+extend-exclude = ["translate_en_to_fr.py"]
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+    "COM812", # conflicts with ruff format
+    "CPY001", # no per-file copyright headers: the MIT license in LICENSE covers the project
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+"scripts/**" = ["S603", "S607", "INP001"]
+"src/srt_translator/cli.py" = ["FBT001", "FBT002"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.mypy]
+python_version = "3.13"
+files = ["src", "tests"]
+strict = true
+warn_unreachable = true
+enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool", "possibly-undefined"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--strict-markers", "--strict-config", "-ra", "-m", "not integration"]
+xfail_strict = true
+filterwarnings = ["error"]
+markers = ["integration: real Argos translation that downloads a model (deselected by default)"]
+
+[tool.coverage.run]
+branch = true
+source = ["srt_translator"]
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true
+exclude_also = ["if TYPE_CHECKING:"]

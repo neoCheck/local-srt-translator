@@ -1,0 +1,4 @@
+* text=auto eol=lf
+
+# Byte-exact test inputs (CRLF, BOM, non-UTF-8 SRT; media containers).
+tests/fixtures/** binary

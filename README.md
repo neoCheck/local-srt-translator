@@ -35,6 +35,6 @@ Tooling:
 - pytest with Hypothesis and a 90 % branch-coverage threshold;
 - pre-commit, with commit messages following [Conventional Commits](https://www.conventionalcommits.org/).
 
-The tooling is introduced in step 2 of the plan, so some of these commands are not available yet.
+The CLI's `srt`, `media` and `streams` commands are stubs until later steps of the plan implement them.
 
 Contributors and AI agents should read [`AGENTS.md`](AGENTS.md) for the project rules.

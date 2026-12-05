@@ -34,10 +34,13 @@ uv run mypy                               # strict type checking (src, tests, sc
 uv run pytest --cov                       # unit tests with branch coverage (fail under 90 %)
 uv run pytest -m integration              # real Argos en→fr test (downloads a model once)
 uv run srt-translator --help              # smoke test
+uv export --frozen --format requirements-txt --no-emit-project --quiet \
+  | uv run pip-audit --disable-pip --require-hashes --ignore-vuln PYSEC-2026-3075 -r /dev/stdin
+                                          # audit locked deps (ignore justified in plan.md)
 uv build                                  # build sdist + wheel
 ```
 
-These commands exist once Implementation Order step 2 is complete. Before that, only the spike (step 1) is in progress.
+These commands work since Implementation Order step 2. `pytest -m integration` selects no tests until the integration test lands in step 8.
 
 ## Before every commit
 
@@ -91,7 +94,7 @@ Every time you are asked to implement a feature, phase, or Implementation Order 
 
 ## Code conventions
 
-- Python `>=3.13`. Use modern syntax (`X | None`, `list[str]`, `type` aliases, `pathlib`).
+- Python `>=3.13,<3.15` (capped until onnxruntime ships 3.15 wheels; see `plan.md`). Use modern syntax (`X | None`, `list[str]`, `type` aliases, `pathlib`).
 - Typer options use the `Annotated[...]` style.
 - Errors: raise subclasses of `SrtTranslatorError` from `errors.py`. Library modules never print, call `sys.exit`, or raise `typer.Exit`.
 - Output: only `cli.py` writes to the console (one `rich` `Console`, errors on stderr) and maps exceptions to exit codes (`0` success, `1` a file failed, `2` usage/config error, `130` Ctrl-C).

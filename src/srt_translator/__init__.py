@@ -1,2 +1,1 @@
-def main() -> None:
-    print("Hello from srt-translator!")
+"""Translate SubRip subtitles from standalone files or media containers."""
