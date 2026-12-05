@@ -23,9 +23,13 @@ These decisions were agreed with the maintainer and take precedence over anythin
 | Python version | `requires-python = ">=3.13"`. Update `.python-version` to `3.13`. CI tests 3.13 and 3.14. |
 | Dependencies | The local translation stack (argostranslate and its transitive dependencies, including stanza → torch) is a **required** dependency, not an extra. |
 | Dependency constraints | Lower bounds (and upper bounds on major versions where sensible, e.g. `argostranslate>=1.11,<2`) in `pyproject.toml`; exact versions live in the committed `uv.lock`. No `==` pins. Declare every directly imported package (`av`, `srt`, `httpx`, `typer`, `rich`, `platformdirs`, `argostranslate`) explicitly; do not rely on transitive dependencies. |
-| PyTorch | Use the CPU-only PyTorch index via `[tool.uv.sources]` / `[[tool.uv.index]]` (explicit index, `torch` only) so `uv` installs do not pull CUDA libraries. Document in the README that `pip install` users get the default PyPI torch (several GB on Linux) and how to use the CPU index with pip. |
+| PyTorch | Accept torch (pulled in by argostranslate → `stanza==1.10.1`); do not try to remove it. Use the CPU-only PyTorch index via `[tool.uv.sources]` / `[[tool.uv.index]]` (explicit index, `torch` only) so development installs in the checkout do not pull CUDA libraries. These settings do **not** apply to `uv tool install` or to pip. |
+| Supported install paths | Only two documented paths: `uv run srt-translator …` from a checkout, and a global install with `uv tool install` using CPU-only torch. The spike verifies the exact flags (e.g. `--torch-backend cpu` or an explicit `--index`); document the best working command even if verbose. pip and pipx are **unsupported**: the README says they work but pull the default PyPI torch (several GB on Linux, CUDA libraries). |
+| Install size and speed | The spike measures the Linux virtual-environment size, the `en → fr` model size, and local translation throughput (cues/second on CPU). The README states approximate disk usage and expected speed (e.g. time for a typical film). Local one-cue-at-a-time translation is accepted. |
 | Device | CPU only. No `--device` option. |
 | Supported OSes | Linux (x86_64), macOS on **Apple Silicon only** (torch has no Intel macOS wheels), and Windows (x86_64). All tested in CI. Classifiers and README must reflect the Apple Silicon restriction. |
+| Platform guard | Declare supported platforms in `pyproject.toml` with uv `environments` and `required-environments` (Linux x86_64, macOS arm64, Windows x86_64), and matching classifiers, so uv reports unsupported platforms clearly. The README troubleshooting section maps the typical resolver error to "unsupported platform". |
+| Intel macOS | Unsupported. The README says: "Intel macOS is not supported because PyTorch publishes no wheels for it. Alternatives: run the tool on another machine, or use LibreTranslate directly." No CLI support is promised. |
 | Cross-OS verification | The spike runs on Linux. macOS/Windows compatibility is checked by inspecting wheel tags and running `uv pip compile --python-platform <triple>` for each target; runtime confirmation is deferred to the CI matrix and recorded as such in `docs/spike-notes.md`. |
 
 ### Behaviour
@@ -47,6 +51,7 @@ These decisions were agreed with the maintainer and take precedence over anythin
 | Language pairs | Allow Argos pivoting through English (e.g. `de → en → fr`): install both packages if needed and tell the user quality may be lower. |
 | Multiline cues | Lines starting with a dialogue dash (`-`) are translated separately, one per speaker, keeping the dash. Other multiline cues are joined with a space, translated, then re-wrapped to the original line count at word boundaries. |
 | Music / formatting cues | Cues containing `♪` or `♫` are copied unchanged. Inline HTML-style tags (`<i>`, `<b>`, `<u>`, `<font …>`) are stripped before translation; if the whole cue (or dialogue line) was wrapped in a single tag it is re-wrapped afterwards, otherwise inner formatting is lost (documented). ASS override tags (`{\…}`) are stripped; leading ones (e.g. `{\an8}`) are re-prepended to the translated text, inner ones are dropped (documented). Formatting-only or empty cues are copied unchanged and not sent for translation. |
+| Formatting-loss warning | Count cues whose inner formatting was dropped and print one per-file summary warning (e.g. "12 cues lost inner formatting"); no per-cue messages. Suppressed by `--quiet`. |
 | Progress | Show a `rich.progress` bar only when stdout is a TTY; otherwise print plain summary lines. `--quiet` suppresses everything except errors. |
 | Exit codes | `0` success, `1` one or more files failed, `2` usage/configuration error (Typer default), `130` on Ctrl-C. |
 | Locked output (Windows) | If `os.replace` fails because the target is in use, fail that file with "output is in use, close it and retry", delete the temporary file, continue with other inputs, and exit `1`. |
@@ -122,7 +127,10 @@ This phase has the highest priority. Do not keep `subprocess.run`, shell-outs, `
 1. Run a small compatibility spike before the main refactor, and record the results in `docs/spike-notes.md`:
 
    - Check wheel availability on Python 3.13 and 3.14 for PyAV, argostranslate, ctranslate2, sentencepiece, stanza, torch, spacy, and minisbd/onnxruntime, and run `uv pip compile --python-platform` for `x86_64-unknown-linux-gnu`, `aarch64-apple-darwin`, and `x86_64-pc-windows-msvc`. Note that runtime confirmation on macOS/Windows comes from CI.
-   - Confirm the CPU-only torch index works with `uv` on all three targets, and record the resulting install size on Linux.
+   - Confirm the CPU-only torch index works with `uv` in the checkout on all three targets.
+   - Find and verify the exact `uv tool install` command that installs the CLI globally with CPU-only torch (e.g. `--torch-backend cpu` or an explicit `--index`), from a local path and from a git URL.
+   - Verify that uv `environments`/`required-environments` resolve for the three supported targets, and record the error shown on an unsupported one (e.g. `x86_64-apple-darwin`).
+   - Measure on Linux: virtual-environment size with CPU-only torch, size with default PyPI torch (for the README warning), the `en → fr` model size, and local translation throughput in cues/second.
    - Verify that PyAV can enumerate streams and expose codec name, language tag, title, and forced/hearing-impaired disposition, and that demuxed `subrip` packets give the raw SRT text and correct timing (`pts`, `duration`, `time_base`).
    - Verify the argostranslate Python API for: reading the package index, installing a downloaded `.argosmodel` with `install_from_path`, loading `en → fr`, pivoting (e.g. `de → en → fr`), and translating strings.
    - List every directory and environment variable used by argostranslate, stanza, spacy, and minisbd for models and caches, and how to redirect each under the model directory.
@@ -225,7 +233,7 @@ This phase has the highest priority. Do not keep `subprocess.run`, shell-outs, `
 5. Treat non-success HTTP responses, invalid response payloads, mismatched batch result counts, connection failures, and Argos errors as actionable errors with non-zero exits. Never silently substitute `""`.
 6. Translate cues in batches bounded by `--batch-size` and, in remote mode, `--max-chars`. Show a progress bar per input file on a TTY, with an overall summary (files, cues, duration).
 7. Do not write incomplete output files if translation fails. Write to a temporary file in the destination directory, then atomically replace the target (`os.replace`) only after all cues succeed. Clean up temporary files on failure and on Ctrl-C. Handle a locked target on Windows as described in [Decisions](#behaviour).
-8. Music, formatting, and multiline behaviour follow [Decisions](#behaviour). Document it in the README, including what formatting can be lost.
+8. Music, formatting, and multiline behaviour follow [Decisions](#behaviour). Document it in the README, including what formatting can be lost. Print the per-file formatting-loss summary warning.
 9. Refuse to overwrite existing output by default; require `--force` to replace it.
 10. Detect output clashes across all inputs before any translation starts.
 11. With multiple inputs, process each file independently. Report every failure, continue with the remaining files, and exit `1` if any file failed.
@@ -239,6 +247,7 @@ This phase has the highest priority. Do not keep `subprocess.run`, shell-outs, `
    - LF/UTF-8 output on every OS.
    - Multiline cues: dialogue-dash lines, joined-and-rewrapped lines.
    - Formatting (HTML-style and ASS override tags), music (`♪`, `♫`), and empty-cue preservation.
+   - The formatting-loss count and summary warning (and its suppression with `--quiet`).
    - Batching, including partial final batches, the `--max-chars` cap, oversized single cues, and mismatched result counts.
    - Remote HTTP translation: success, HTTP error, timeout, connection error, malformed payloads, retries with backoff and `Retry-After` (use `httpx.MockTransport` or `respx`; no real sleeps).
    - Argos translator: model-missing, download/install failure, pivoting, and unsupported-language paths (use fakes, with no real downloads in unit tests).
@@ -262,13 +271,14 @@ This phase has the highest priority. Do not keep `subprocess.run`, shell-outs, `
 1. Write `README.md` with:
 
    - Purpose and supported workflows (`srt`, `media`, `streams`).
-   - A one-command Python quick start.
+   - A one-command Python quick start (`uv run` from a checkout) and the verified `uv tool install` command with CPU-only torch.
+   - A note that pip and pipx are unsupported: they work but pull the default PyPI torch (several GB on Linux).
    - Local development setup, including regenerating media fixtures.
    - Input/output examples.
    - CLI configuration reference, environment variables, and precedence.
-   - Platform notes: supported OSes (Apple Silicon only on macOS), CPU-only torch with `uv` vs `pip`, install size, and model storage (location, size, first-run download, offline use afterwards).
+   - Platform notes: supported OSes (Apple Silicon only on macOS), the agreed Intel macOS wording, measured install and model sizes, expected local translation speed, and model storage (location, first-run download, offline use afterwards).
    - Subtitle handling: music cues, formatting and ASS tags, multiline/dialogue handling, and what can be lost.
-   - Troubleshooting and known limitations, including that only SubRip embedded streams are supported, and exit codes.
+   - Troubleshooting and known limitations, including the unsupported-platform resolver error, that only SubRip embedded streams are supported, and exit codes.
    - Guidance on translation quality (including pivoted pairs), privacy (local mode keeps text on the machine; `--endpoint` sends it to a remote server), and copyright.
    - Third-party licences: PyAV wheels bundle FFmpeg (LGPL); Argos language models have their own licences.
 
@@ -301,7 +311,7 @@ This phase has the highest priority. Do not keep `subprocess.run`, shell-outs, `
 Make at least one commit at the end of each step (see [Commit Workflow](#commit-workflow-mandatory)).
 
 1. Run the PyAV and argostranslate compatibility spike for Python 3.13+ (Linux runtime; macOS/Windows via resolution); commit `docs/spike-notes.md`.
-2. Move the real CLI into the installable package, fix the console entry point, bump `requires-python`, configure the CPU-only torch index, and add Ruff/Pyright/pytest dev tooling.
+2. Move the real CLI into the installable package, fix the console entry point, bump `requires-python`, configure the CPU-only torch index and uv platform `environments`, and add Ruff/Pyright/pytest dev tooling.
 3. Introduce the structured SRT parser/serialiser, encoding handling, and the text-processing rules (tags, music, multiline), with tests.
 4. Add the media fixtures and their generator script; replace the `subprocess.run` media discovery and extraction with PyAV packet demuxing and structured subtitle objects; add the `streams` command, with tests.
 5. Implement the `Translator` protocol, local Argos translation with model/cache management, download progress and pivoting, and the `--endpoint` HTTP translator with batching and retries, with tests.
@@ -317,7 +327,8 @@ Make at least one commit at the end of each step (see [Commit Workflow](#commit-
 - Users can translate one or more standalone SRT files, or the embedded SubRip stream of one or more media files, and can list a media file's subtitle streams.
 - Application code does not use `subprocess`, FFmpeg/FFprobe shell-outs, Docker, or Docker Compose.
 - A standard invocation translates locally in-process with Argos Translate on CPU, downloads models only on first use (with progress), and afterwards works offline.
-- `uv` installs use CPU-only torch; the README explains the `pip` alternative and the Apple-Silicon-only macOS support.
+- Checkout (`uv run`) and `uv tool install` installs use CPU-only torch. The README documents both, marks pip/pipx as unsupported, states measured install size and speed, and explains Apple-Silicon-only macOS support.
+- Unsupported platforms fail at resolution with a clear uv message, covered in troubleshooting.
 - Users can instead provide `--endpoint` to use a remote LibreTranslate-compatible service, which the CLI never tries to manage.
 - Translation is batched (remote) and shows a progress bar on a TTY.
 - Errors are actionable and exit codes follow the agreed convention. The tool never silently produces empty subtitle content or incomplete output files.
