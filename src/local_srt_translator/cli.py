@@ -27,7 +27,7 @@ from rich.progress import (
 from rich.table import Table
 from rich.text import Text
 
-from local_srt_translator.errors import ConfigError, SrtTranslatorError
+from local_srt_translator.errors import ConfigError, LocalSrtTranslatorError
 from local_srt_translator.media import MediaStreams, probe_media
 from local_srt_translator.models import LanguagePair, ModelRoute, NullProgress, default_models_dir
 from local_srt_translator.pipeline import (
@@ -67,7 +67,7 @@ console = Console()
 err_console = Console(stderr=True)
 
 
-def _print_error(exc: SrtTranslatorError) -> None:
+def _print_error(exc: LocalSrtTranslatorError) -> None:
     # Soft wrap: let the terminal wrap long messages so paths are never split by inserted newlines.
     err_console.print(f"[bold red]Error:[/] {escape(str(exc))}", soft_wrap=True)
 
@@ -89,7 +89,7 @@ def handle_errors() -> Iterator[None]:
     except ConfigError as exc:
         _print_error(exc)
         raise typer.Exit(EXIT_USAGE) from exc
-    except SrtTranslatorError as exc:
+    except LocalSrtTranslatorError as exc:
         _print_error(exc)
         raise typer.Exit(EXIT_FAILURE) from exc
     except KeyboardInterrupt:
@@ -397,7 +397,7 @@ def _writable_jobs(jobs: list[Job], *, force: bool) -> list[Job]:
     for job in jobs:
         try:
             check_overwrite(job, force=force)
-        except SrtTranslatorError as exc:
+        except LocalSrtTranslatorError as exc:
             _print_error(exc)
         else:
             writable.append(job)
@@ -427,7 +427,7 @@ def _translate_jobs(
         for job in jobs:
             try:
                 result = translate_file(job, translator, read=read, batch_size=options.batch_size, progress=progress)
-            except SrtTranslatorError as exc:
+            except LocalSrtTranslatorError as exc:
                 _print_error(exc)
                 continue
             results.append(result)
@@ -598,7 +598,7 @@ def streams(
         for path in files:
             try:
                 probed = probe_media(path)
-            except SrtTranslatorError as exc:
+            except LocalSrtTranslatorError as exc:
                 _print_error(exc)
                 failed = True
                 continue

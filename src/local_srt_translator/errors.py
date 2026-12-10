@@ -4,15 +4,15 @@ Library modules raise these exceptions and never print or exit; ``cli.py`` maps 
 """
 
 
-class SrtTranslatorError(Exception):
+class LocalSrtTranslatorError(Exception):
     """Base class for every error raised by local-srt-translator."""
 
 
-class ConfigError(SrtTranslatorError):
+class ConfigError(LocalSrtTranslatorError):
     """Invalid options or configuration, detected before any file is processed."""
 
 
-class InputError(SrtTranslatorError):
+class InputError(LocalSrtTranslatorError):
     """An input file cannot be read or parsed."""
 
 
@@ -28,15 +28,15 @@ class NoSuitableStreamError(MediaError):
     """No subtitle stream could be selected automatically."""
 
 
-class ModelError(SrtTranslatorError):
+class ModelError(LocalSrtTranslatorError):
     """A translation model is unavailable or cannot be downloaded or installed."""
 
 
-class TranslationError(SrtTranslatorError):
+class TranslationError(LocalSrtTranslatorError):
     """Translating cues failed."""
 
 
-class OutputError(SrtTranslatorError):
+class OutputError(LocalSrtTranslatorError):
     """An output file cannot be written."""
 
 
