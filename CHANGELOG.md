@@ -18,6 +18,7 @@ The first public version: a rebuild of the original prototype script.
 - Subtitle-aware translation: music cues are copied unchanged, dialogue lines are translated one speaker at a time, upper-case speaker labels are kept, multiline cues are re-wrapped to the same number of lines, and whole-cue tags and leading ASS tags are kept. Each file reports how many cues lost inner formatting.
 - Several inputs per run, `--output`, `--output-dir`, `--force`, detection of inputs that would write the same output, atomic UTF-8/LF output files, progress bars, `--quiet` and `--verbose`, and exit codes `0`, `1`, `2` and `130`.
 - Configuration through `LOCAL_SRT_TRANSLATOR_*` environment variables.
+- ONNX Runtime's telemetry, on by default since its version 1.29, is turned off: once a model is installed, translation contacts no server and writes nothing outside the model directory and the output files.
 - Support for Linux x86_64, macOS 14 or later on Apple Silicon, and Windows x64 with Python 3.13 and 3.14, tested in CI.
 - Documentation, contribution guide, security policy, code of conduct and an MIT license.
 

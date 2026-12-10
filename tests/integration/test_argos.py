@@ -9,11 +9,13 @@ import os
 import shutil
 import subprocess
 import sys
+from collections.abc import Mapping
 from datetime import timedelta
 from pathlib import Path
 
 import pytest
 
+from local_srt_translator.models import default_models_dir
 from local_srt_translator.srt_io import read_srt
 from tests.audit import AUDITED_EVENTS
 from tests.conftest import FIXTURES_DIR
@@ -43,7 +45,9 @@ Thank you very much.
 """
 
 
-def run_cli(*args: str) -> tuple[subprocess.CompletedProcess[str], list[str]]:
+def run_cli(
+    *args: str, extra_env: Mapping[str, str] | None = None
+) -> tuple[subprocess.CompletedProcess[str], list[str]]:
     """Run ``local-srt-translator`` in a fresh Python process.
 
     Only ``LOCAL_SRT_TRANSLATOR_MODELS_DIR`` is passed on from the ``LOCAL_SRT_TRANSLATOR_*`` variables, so that,
@@ -51,6 +55,7 @@ def run_cli(*args: str) -> tuple[subprocess.CompletedProcess[str], list[str]]:
 
     Args:
         args: The command-line arguments.
+        extra_env: Variables to add to, or replace in, the environment of the process.
 
     Returns:
         The finished process, and the audited events it raised.
@@ -61,6 +66,7 @@ def run_cli(*args: str) -> tuple[subprocess.CompletedProcess[str], list[str]]:
         if not name.startswith("LOCAL_SRT_TRANSLATOR_") or name == "LOCAL_SRT_TRANSLATOR_MODELS_DIR"
     }
     env["PYTHONIOENCODING"] = "utf-8"
+    env.update(extra_env or {})
     result = subprocess.run(  # noqa: S603  # runs this Python interpreter with fixed code and test arguments
         [sys.executable, "-c", CHILD, *args],
         capture_output=True,
@@ -69,6 +75,7 @@ def run_cli(*args: str) -> tuple[subprocess.CompletedProcess[str], list[str]]:
         env=env,
         timeout=TIMEOUT,
     )
+    # Native libraries (onnxruntime, CTranslate2) bypass the audit hook; only Python-level events are reported.
     events = [line.removeprefix(AUDIT_PREFIX) for line in result.stderr.splitlines() if line.startswith(AUDIT_PREFIX)]
     return result, events
 
@@ -115,3 +122,50 @@ def test_translation_needs_no_network_or_process_once_installed(tmp_path: Path) 
         (timedelta(seconds=4), timedelta(seconds=6)),
     ]
     assert "merci" in french[1].content.lower()
+
+
+# Where the CLI and its native libraries could write per-user files or temporary files, on any OS.
+USER_DIR_VARIABLES = (
+    "HOME",
+    "USERPROFILE",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "XDG_DATA_HOME",
+    "XDG_CONFIG_HOME",
+    "XDG_CACHE_HOME",
+    "XDG_STATE_HOME",
+    "TMPDIR",
+    "TEMP",
+    "TMP",
+)
+
+
+def test_nothing_is_written_outside_the_models_dir(tmp_path: Path) -> None:
+    """Translating writes only the output file and the model directory: no per-user or temporary files elsewhere.
+
+    The per-user and temporary directories point into an empty sandbox, which must still be empty afterwards. On
+    Windows this covers what is found through these variables, not through the known-folder API or the registry.
+    """
+    models_dir = Path(os.environ.get("LOCAL_SRT_TRANSLATOR_MODELS_DIR") or default_models_dir())
+    work = tmp_path / "work"
+    work.mkdir()
+    captions = work / "captions.srt"
+    captions.write_text(SOURCE_SRT, encoding="utf-8")
+    installing, _ = run_cli("srt", str(captions), extra_env={"LOCAL_SRT_TRANSLATOR_MODELS_DIR": str(models_dir)})
+    assert installing.returncode == 0, installing.stdout + installing.stderr
+    sandbox = tmp_path / "sandbox"
+    sandbox_env = {name: str(sandbox / name.lower()) for name in USER_DIR_VARIABLES}
+    for directory in sandbox_env.values():
+        Path(directory).mkdir(parents=True)
+
+    result, _ = run_cli(
+        "srt",
+        "--force",
+        str(captions),
+        extra_env={**sandbox_env, "LOCAL_SRT_TRANSLATOR_MODELS_DIR": str(models_dir)},
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    written = sorted(path.relative_to(sandbox).as_posix() for path in sandbox.rglob("*") if path.is_file())
+    assert written == []
+    assert sorted(path.name for path in work.iterdir()) == ["captions-fr.srt", "captions.srt"]

@@ -109,7 +109,7 @@ These are enforced by the AST tests in `tests/unit/test_architecture.py` (update
 
 - No `subprocess`, `os.system`, `os.popen`, `os.exec*`, or `os.spawn*` anywhere in `src/`. No FFmpeg/FFprobe executables, no Docker.
 - `av` is imported only in `media.py`, and `srt` only in `srt_io.py`.
-- `argostranslate` and `httpx` are imported only in `translation.py` / `models.py`. `argostranslate` is imported lazily, **after** the model/cache environment variables are set, including `ARGOS_CHUNK_TYPE=MINISBD` (never `SPACY`).
+- `argostranslate` and `httpx` are imported only in `translation.py` / `models.py`. `argostranslate` is imported lazily, **after** the model/cache environment variables are set, including `ARGOS_CHUNK_TYPE=MINISBD` (never `SPACY`) and `ORT_DISABLE_TELEMETRY=1`.
 - `typer` and `rich` are imported only in `cli.py` (and a progress helper owned by it). Only `cli.py` calls `print`, `sys.exit` or `typer.Exit`, or touches `sys.stdout`/`sys.stderr`.
 - `text.py`, `srt_io.py` and `languages.py` are pure: no network access, and no filesystem access beyond the streams/paths passed in.
 - Only SubRip embedded streams are supported. Other codecs are rejected with a clear error before any output is written.

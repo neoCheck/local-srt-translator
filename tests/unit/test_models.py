@@ -159,6 +159,11 @@ def test_sentence_splitter_is_always_minisbd(tmp_path: Path) -> None:
     assert model_environment(tmp_path)["ARGOS_CHUNK_TYPE"] == "MINISBD"
 
 
+def test_onnxruntime_telemetry_is_always_off(tmp_path: Path) -> None:
+    """Telemetry is off: otherwise importing onnxruntime contacts Microsoft and writes files outside the models dir."""
+    assert model_environment(tmp_path)["ORT_DISABLE_TELEMETRY"] == "1"
+
+
 def test_model_environment_resolves_relative_paths(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A relative models dir becomes absolute, so it keeps working whatever the working directory."""
     monkeypatch.chdir(tmp_path)

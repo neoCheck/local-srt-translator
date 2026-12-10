@@ -137,7 +137,8 @@ These decisions were agreed with the maintainer. Do not change one without discu
 
 | Topic | Decision and reason |
 | --- | --- |
-| Model directory | Everything goes under one directory (`platformdirs` user data dir, or `--models-dir`). `models.model_environment()` sets `XDG_DATA_HOME`, `XDG_CONFIG_HOME`, `XDG_CACHE_HOME`, `ARGOS_PACKAGES_DIR`, `STANZA_RESOURCES_DIR`, `TORCH_HOME` and `HF_HOME` below it, so argostranslate, MiniSBD, onnxruntime, stanza, torch and Hugging Face write nothing elsewhere. The `platformdirs` default is computed before `XDG_*` change, as platformdirs reads them on Linux. |
+| Model directory | Everything goes under one directory (`platformdirs` user data dir, or `--models-dir`). `models.model_environment()` sets `XDG_DATA_HOME`, `XDG_CONFIG_HOME`, `XDG_CACHE_HOME`, `ARGOS_PACKAGES_DIR`, `STANZA_RESOURCES_DIR`, `TORCH_HOME` and `HF_HOME` below it, so argostranslate, MiniSBD, onnxruntime, stanza, torch and Hugging Face write nothing elsewhere. The `platformdirs` default is computed before `XDG_*` change, as platformdirs reads them on Linux. The integration test `test_nothing_is_written_outside_the_models_dir` checks this on every OS by pointing the per-user and temporary directories at an empty sandbox. |
+| Telemetry | `ORT_DISABLE_TELEMETRY=1` is always set. Since 1.29, onnxruntime sends telemetry by default on Linux and macOS: importing it contacts `mobile.events.data.microsoft.com` and writes a device ID and an event database (under `$XDG_CACHE_HOME`, or `~/Library/Application Support` on macOS, in `Microsoft/DeveloperTools/.onnxruntime`) and a `.ses` file in the temporary directory. This happens in native code, so the Python audit hook of the integration tests does not see it. On Windows it uses the system's event tracing instead. |
 | Sentence splitter | `ARGOS_CHUNK_TYPE=MINISBD`, always. Argos's default stanza splitter downloads `resources.json` every time a pipeline loads, so it fails offline; the SpaCy splitter's model download runs pip in a subprocess. |
 | Import order | argostranslate reads its settings, creates its directories and sets `KMP_DUPLICATE_LIB_OK` at import time, so it is imported lazily, after the environment is set. |
 | Downloads | The index and packages are fetched with `httpx` (timeouts, progress bar), not with argostranslate: `update_package_index()` has no timeout and swallows errors, `get_available_packages()` recurses forever offline, and `Package.download()` has no progress callback. The index has no checksums, so a package is checked for its size, ZIP integrity, safe paths, a single top-level directory and the expected language pair, then installed with `install_from_path()`. |
@@ -150,7 +151,7 @@ These decisions were agreed with the maintainer. Do not change one without discu
 
 ### Open items
 
-- Where onnxruntime writes its `Microsoft/DeveloperTools/.onnxruntime` files on macOS and Windows has not been checked (on Linux they follow `XDG_CACHE_HOME`, so they land in the model directory). No test checks that nothing is written outside the model directory.
+- On Windows, the sandbox test only covers directories found through environment variables, not through the known-folder API or the registry.
 - Hearing-impaired streams are recognised by the SDH disposition flag only, not by their title.
 
 ## Releases (maintainers)
