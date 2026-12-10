@@ -18,7 +18,7 @@ tests/fixtures/             tiny synthetic media/SRT fixtures (byte-exact, binar
 scripts/                    dev scripts (e.g. make_fixtures.py), never imported by src/
 examples/                   synthetic example files shown in the README (checked by tests/unit/test_examples.py)
 .github/                    workflows/ci.yml (lint, test matrix, integration), workflows/release.yml (v* tags only),
-                            dependabot.yml, issue forms, PR template
+                            dependabot.yml, CODEOWNERS, issue forms, PR template
 ```
 
 ## Commands
