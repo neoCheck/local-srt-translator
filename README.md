@@ -42,11 +42,12 @@ There are two supported ways to run the tool. Both use a CPU-only build of PyTor
 **As a global command**, so `local-srt-translator` works from any directory:
 
 ```bash
+uv tool install --torch-backend cpu local-srt-translator                                   # from PyPI
 uv tool install --torch-backend cpu .                                                      # from a checkout
 uv tool install --torch-backend cpu git+https://github.com/neoCheck/local-srt-translator   # from GitHub
 ```
 
-Keep `--torch-backend cpu`: without it, an install from a built wheel (or, later, from PyPI) pulls the default PyTorch, which on Linux adds about 4 GB of CUDA libraries. `uv tool install` does not read `uv.lock`, so it installs the newest compatible versions of the dependencies. Upgrade with `uv tool upgrade local-srt-translator` and remove with `uv tool uninstall local-srt-translator`.
+Keep `--torch-backend cpu`: without it, an install from PyPI or from a built wheel pulls the default PyTorch, which on Linux adds about 4 GB of CUDA libraries. `uv tool install` does not read `uv.lock`, so it installs the newest compatible versions of the dependencies. Upgrade with `uv tool upgrade local-srt-translator` and remove with `uv tool uninstall local-srt-translator`.
 
 **pip and pipx are not supported.** They work, but they install the default PyTorch from PyPI (several GB on Linux).
 
@@ -106,7 +107,7 @@ Here `media movie.mkv` would pick stream 1: it is English, not SDH, and not forc
 
 ### Input and output example
 
-[`examples/sample.srt`](examples/sample.srt) and its translation by `local-srt-translator srt examples/sample.srt` (English → French, Argos model `translate-en_fr` 1.9):
+[`examples/sample.srt`](https://github.com/neoCheck/local-srt-translator/blob/master/examples/sample.srt) and its translation by `local-srt-translator srt examples/sample.srt` (English → French, Argos model `translate-en_fr` 1.9):
 
 <table>
 <tr><th>Input</th><th>Output</th></tr>
@@ -320,13 +321,13 @@ uv run python scripts/make_fixtures.py    # regenerate the media fixtures in tes
 uv build                                  # build the sdist and wheel
 ```
 
-The integration test stores the model in `LOCAL_SRT_TRANSLATOR_MODELS_DIR` if set, otherwise in the usual model directory. The media fixtures are tiny synthetic files built with PyAV; [`tests/fixtures/README.md`](tests/fixtures/README.md) describes them. GitHub Actions runs every check on pull requests, on Linux, macOS and Windows with Python 3.13 and 3.14.
+The integration test stores the model in `LOCAL_SRT_TRANSLATOR_MODELS_DIR` if set, otherwise in the usual model directory. The media fixtures are tiny synthetic files built with PyAV; [`tests/fixtures/README.md`](https://github.com/neoCheck/local-srt-translator/blob/master/tests/fixtures/README.md) describes them. GitHub Actions runs every check on pull requests, on Linux, macOS and Windows with Python 3.13 and 3.14.
 
-Read [`CONTRIBUTING.md`](CONTRIBUTING.md) before opening a pull request, and [`AGENTS.md`](AGENTS.md) if you work with an AI coding agent. Changes are listed in [`CHANGELOG.md`](CHANGELOG.md). Please report security issues as described in [`SECURITY.md`](SECURITY.md), and follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+Read [`CONTRIBUTING.md`](https://github.com/neoCheck/local-srt-translator/blob/master/CONTRIBUTING.md) before opening a pull request, and [`AGENTS.md`](https://github.com/neoCheck/local-srt-translator/blob/master/AGENTS.md) if you work with an AI coding agent. Changes are listed in [`CHANGELOG.md`](https://github.com/neoCheck/local-srt-translator/blob/master/CHANGELOG.md). Please report security issues as described in [`SECURITY.md`](https://github.com/neoCheck/local-srt-translator/blob/master/SECURITY.md), and follow the [Code of Conduct](https://github.com/neoCheck/local-srt-translator/blob/master/CODE_OF_CONDUCT.md).
 
 ## License and third-party software
 
-local-srt-translator is released under the [MIT License](LICENSE).
+local-srt-translator is released under the [MIT License](https://github.com/neoCheck/local-srt-translator/blob/master/LICENSE).
 
 It depends on third-party packages with their own licences, notably:
 
