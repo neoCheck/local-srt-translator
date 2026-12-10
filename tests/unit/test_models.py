@@ -16,9 +16,9 @@ from typing import NoReturn
 import httpx
 import pytest
 
-from srt_translator import models
-from srt_translator.errors import ConfigError, ModelError, TranslationError
-from srt_translator.models import (
+from local_srt_translator import models
+from local_srt_translator.errors import ConfigError, ModelError, TranslationError
+from local_srt_translator.models import (
     CHUNK_TYPE,
     LanguagePair,
     ModelRoute,
@@ -210,7 +210,7 @@ def test_default_models_dir_is_a_per_user_data_dir() -> None:
     path = models.default_models_dir()
 
     assert path.is_absolute()
-    assert path.name == "srt-translator"
+    assert path.name == "local-srt-translator"
 
 
 # Routes
@@ -268,7 +268,7 @@ def test_parse_package_index_reads_translation_packages() -> None:
 )
 def test_parse_package_index_skips_unusable_entries(entry: object, caplog: pytest.LogCaptureFixture) -> None:
     """Entries that are not translation packages or lack a field or an HTTPS link are skipped and logged."""
-    caplog.set_level(logging.DEBUG, logger="srt_translator.models")
+    caplog.set_level(logging.DEBUG, logger="local_srt_translator.models")
 
     assert parse_package_index([entry, index_entry(DE_EN)]) == {DE_EN: PackageInfo(DE_EN, "1.0", package_url(DE_EN))}
     assert "Skipping package index entry" in caplog.text
@@ -387,7 +387,7 @@ def test_installed_direct_model_needs_no_network(tmp_path: Path) -> None:
 
 def test_installed_pivot_needs_no_network(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     """Installed packages that pivot through English are used offline, and the pivot is logged."""
-    caplog.set_level(logging.INFO, logger="srt_translator.models")
+    caplog.set_level(logging.INFO, logger="local_srt_translator.models")
     library = FakeLibrary({DE_EN, EN_FR}, sbd_dir=tmp_path, bundled_sbd=frozenset({DE_EN, EN_FR}))
 
     route = ensure(DE_FR, library, offline_client(), tmp_path)

@@ -1,6 +1,6 @@
 # local-srt-translator
 
-A command-line tool that translates SubRip (`.srt`) subtitles, either from standalone files or from the subtitle stream embedded in a media file such as an `.mkv`. It installs the `srt-translator` command.
+A command-line tool that translates SubRip (`.srt`) subtitles, either from standalone files or from the subtitle stream embedded in a media file such as an `.mkv`. It installs the `local-srt-translator` command.
 
 - **Local by default.** Translation runs on your computer, in-process, with [Argos Translate](https://github.com/argosopentech/argos-translate). There is no server to start, no Docker, and no FFmpeg executable to install. After the first run downloads a language model, it works offline.
 - **Remote if you want.** `--endpoint URL` sends the cues to a [LibreTranslate](https://libretranslate.com/)-compatible service that you run or use separately.
@@ -28,7 +28,7 @@ You need [uv](https://docs.astral.sh/uv/getting-started/installation/) 0.9.19 or
 ```bash
 git clone https://github.com/neoCheck/local-srt-translator.git
 cd local-srt-translator
-uv run srt-translator srt examples/sample.srt
+uv run local-srt-translator srt examples/sample.srt
 ```
 
 This writes `examples/sample-fr.srt`. The first run downloads the English → French model (about 65 MB); later runs work offline.
@@ -37,9 +37,9 @@ This writes `examples/sample-fr.srt`. The first run downloads the English → Fr
 
 There are two supported ways to run the tool. Both use a CPU-only build of PyTorch.
 
-**From a checkout**, as in the quick start: `uv run srt-translator …` creates the environment from the committed `uv.lock` on first use.
+**From a checkout**, as in the quick start: `uv run local-srt-translator …` creates the environment from the committed `uv.lock` on first use.
 
-**As a global command**, so `srt-translator` works from any directory:
+**As a global command**, so `local-srt-translator` works from any directory:
 
 ```bash
 uv tool install --torch-backend cpu .                                                      # from a checkout
@@ -55,29 +55,29 @@ The environment takes about **1.4 GB** of disk space, mostly PyTorch, which Argo
 ## Usage
 
 ```text
-srt-translator srt FILE...        translate standalone SRT files
-srt-translator media FILE...      translate the embedded SubRip stream of media files
-srt-translator streams FILE...    list the subtitle streams of media files
+local-srt-translator srt FILE...        translate standalone SRT files
+local-srt-translator media FILE...      translate the embedded SubRip stream of media files
+local-srt-translator streams FILE...    list the subtitle streams of media files
 ```
 
-Run `srt-translator COMMAND --help` for every option.
+Run `local-srt-translator COMMAND --help` for every option.
 
 ### Translate SRT files
 
 ```bash
-srt-translator srt captions.srt                      # English -> French: captions-fr.srt
-srt-translator srt *.srt -s en -t de                 # English -> German: <name>-de.srt for each file
-srt-translator srt old.srt --encoding cp1252         # input that is not UTF-8
-srt-translator srt a.srt b.srt --output-dir out/     # write out/a-fr.srt and out/b-fr.srt
-srt-translator srt captions.srt -o captions.fr.srt   # choose the output name (one input only)
+local-srt-translator srt captions.srt                      # English -> French: captions-fr.srt
+local-srt-translator srt *.srt -s en -t de                 # English -> German: <name>-de.srt for each file
+local-srt-translator srt old.srt --encoding cp1252         # input that is not UTF-8
+local-srt-translator srt a.srt b.srt --output-dir out/     # write out/a-fr.srt and out/b-fr.srt
+local-srt-translator srt captions.srt -o captions.fr.srt   # choose the output name (one input only)
 ```
 
 ### Translate the subtitles of a media file
 
 ```bash
-srt-translator media movie.mkv                       # movie-fr.srt next to movie.mkv
-srt-translator media movie.mkv --keep-source         # also write the extracted English cues to movie-en.srt
-srt-translator media movie.mkv --subtitle-stream 3   # use container stream 3
+local-srt-translator media movie.mkv                       # movie-fr.srt next to movie.mkv
+local-srt-translator media movie.mkv --keep-source         # also write the extracted English cues to movie-en.srt
+local-srt-translator media movie.mkv --subtitle-stream 3   # use container stream 3
 ```
 
 The subtitles are read straight from the container; the video is never decoded. The stream is chosen like this:
@@ -89,7 +89,7 @@ The subtitles are read straight from the container; the video is never decoded. 
 ### List subtitle streams
 
 ```console
-$ srt-translator streams movie.mkv
+$ local-srt-translator streams movie.mkv
 movie.mkv
 ┏━━━━━━━┳━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━┓
 ┃ Index ┃ Codec  ┃ Language ┃ Title       ┃ Flags  ┃ Supported ┃
@@ -106,7 +106,7 @@ Here `media movie.mkv` would pick stream 1: it is English, not SDH, and not forc
 
 ### Input and output example
 
-[`examples/sample.srt`](examples/sample.srt) and its translation by `srt-translator srt examples/sample.srt` (English → French, Argos model `translate-en_fr` 1.9):
+[`examples/sample.srt`](examples/sample.srt) and its translation by `local-srt-translator srt examples/sample.srt` (English → French, Argos model `translate-en_fr` 1.9):
 
 <table>
 <tr><th>Input</th><th>Output</th></tr>
@@ -197,32 +197,32 @@ Options can also be set with environment variables. A command-line option takes 
 
 | Option | Environment variable | Default |
 | --- | --- | --- |
-| `--source-language`, `-s`: ISO 639-1 code | `SRT_TRANSLATOR_SOURCE_LANGUAGE` | `en` |
-| `--target-language`, `-t`: ISO 639-1 code | `SRT_TRANSLATOR_TARGET_LANGUAGE` | `fr` |
+| `--source-language`, `-s`: ISO 639-1 code | `LOCAL_SRT_TRANSLATOR_SOURCE_LANGUAGE` | `en` |
+| `--target-language`, `-t`: ISO 639-1 code | `LOCAL_SRT_TRANSLATOR_TARGET_LANGUAGE` | `fr` |
 | `--output FILE`, `-o` (single input only) | | `<stem>-<target-language>.srt` next to the input |
 | `--output-dir DIR` (must exist) | | next to each input |
 | `--force`, `-f`: replace existing outputs | | off |
-| `--encoding NAME`, `-e` (`srt` only), e.g. `cp1252` | `SRT_TRANSLATOR_ENCODING` | `utf-8` (a byte order mark is accepted) |
+| `--encoding NAME`, `-e` (`srt` only), e.g. `cp1252` | `LOCAL_SRT_TRANSLATOR_ENCODING` | `utf-8` (a byte order mark is accepted) |
 | `--subtitle-stream N` (`media` only) | | chosen automatically (see above) |
 | `--keep-source` (`media` only): also write the extracted cues to `<stem>-<source-language>.srt` | | off |
-| `--models-dir DIR` | `SRT_TRANSLATOR_MODELS_DIR` | the per-user data directory (see [Models](#models-storage-and-offline-use)) |
-| `--endpoint URL`: LibreTranslate-compatible base URL | `SRT_TRANSLATOR_ENDPOINT` | none: translate locally |
-| `--api-key KEY` | `SRT_TRANSLATOR_API_KEY` | none |
-| `--timeout SECONDS` (`--endpoint` only; connecting: 10 s) | `SRT_TRANSLATOR_TIMEOUT` | `60` |
-| `--retries N` (`--endpoint` only) | `SRT_TRANSLATOR_RETRIES` | `3` |
-| `--batch-size N`: cues per batch | `SRT_TRANSLATOR_BATCH_SIZE` | `32` |
-| `--max-chars N`: characters per request (`--endpoint` only) | `SRT_TRANSLATOR_MAX_CHARS` | `2000` |
+| `--models-dir DIR` | `LOCAL_SRT_TRANSLATOR_MODELS_DIR` | the per-user data directory (see [Models](#models-storage-and-offline-use)) |
+| `--endpoint URL`: LibreTranslate-compatible base URL | `LOCAL_SRT_TRANSLATOR_ENDPOINT` | none: translate locally |
+| `--api-key KEY` | `LOCAL_SRT_TRANSLATOR_API_KEY` | none |
+| `--timeout SECONDS` (`--endpoint` only; connecting: 10 s) | `LOCAL_SRT_TRANSLATOR_TIMEOUT` | `60` |
+| `--retries N` (`--endpoint` only) | `LOCAL_SRT_TRANSLATOR_RETRIES` | `3` |
+| `--batch-size N`: cues per batch | `LOCAL_SRT_TRANSLATOR_BATCH_SIZE` | `32` |
+| `--max-chars N`: characters per request (`--endpoint` only) | `LOCAL_SRT_TRANSLATOR_MAX_CHARS` | `2000` |
 | `--quiet`, `-q`: print only errors | | off |
 | `--verbose`, `-v`: debug messages on stderr | | off |
 
 ### Remote translation with `--endpoint`
 
 ```bash
-srt-translator srt captions.srt --endpoint http://localhost:5000
-SRT_TRANSLATOR_API_KEY=… srt-translator media movie.mkv --endpoint https://translate.example.org
+local-srt-translator srt captions.srt --endpoint http://localhost:5000
+LOCAL_SRT_TRANSLATOR_API_KEY=… local-srt-translator media movie.mkv --endpoint https://translate.example.org
 ```
 
-Cues are sent to `<endpoint>/translate` in batches of at most `--batch-size` cues and `--max-chars` characters; a single longer cue is sent on its own. Timeouts, connection errors, HTTP 429 and 5xx responses are retried up to `--retries` times, waiting 1 s, then 2 s, 4 s and so on (at most 30 s), or as long as the server's `Retry-After` header asks (at most 120 s). Other errors fail the file at once. srt-translator never starts or stops the service, and nothing is downloaded locally in this mode.
+Cues are sent to `<endpoint>/translate` in batches of at most `--batch-size` cues and `--max-chars` characters; a single longer cue is sent on its own. Timeouts, connection errors, HTTP 429 and 5xx responses are retried up to `--retries` times, waiting 1 s, then 2 s, 4 s and so on (at most 30 s), or as long as the server's `Retry-After` header asks (at most 120 s). Other errors fail the file at once. local-srt-translator never starts or stops the service, and nothing is downloaded locally in this mode.
 
 ## How cues are translated
 
@@ -237,17 +237,17 @@ Cues are sent to `<endpoint>/translate` in batches of at most `--batch-size` cue
 
 ## Models, storage and offline use
 
-The first time you translate a language pair, srt-translator downloads its Argos model and a small sentence-splitting model (about 190 KB) with a progress bar. For English → French that is a 65.5 MB download, about 81 MB on disk. Later runs, including runs without a network connection, use the installed models and open no connection at all.
+The first time you translate a language pair, local-srt-translator downloads its Argos model and a small sentence-splitting model (about 190 KB) with a progress bar. For English → French that is a 65.5 MB download, about 81 MB on disk. Later runs, including runs without a network connection, use the installed models and open no connection at all.
 
 Every model and cache file goes into one directory:
 
 | System | Default model directory |
 | --- | --- |
-| Linux | `~/.local/share/srt-translator` (or `$XDG_DATA_HOME/srt-translator`) |
-| macOS | `~/Library/Application Support/srt-translator` |
-| Windows | `%LOCALAPPDATA%\srt-translator` |
+| Linux | `~/.local/share/local-srt-translator` (or `$XDG_DATA_HOME/local-srt-translator`) |
+| macOS | `~/Library/Application Support/local-srt-translator` |
+| Windows | `%LOCALAPPDATA%\local-srt-translator` |
 
-Choose another one with `--models-dir` or `SRT_TRANSLATOR_MODELS_DIR`, e.g. to share models between users or to prepare an offline machine: run one translation online, then copy the directory. Delete it to remove every model.
+Choose another one with `--models-dir` or `LOCAL_SRT_TRANSLATOR_MODELS_DIR`, e.g. to share models between users or to prepare an offline machine: run one translation online, then copy the directory. Delete it to remove every model.
 
 If there is no direct model for a pair, translation goes through English (e.g. German → English → French), both models are installed, and a warning says that quality may be lower. A pair that no model covers, even through English, fails with exit code `2` and a list of the available languages.
 
@@ -286,7 +286,7 @@ On Windows, install the Visual C++ Redistributable with `winget install Microsof
 | `You're on Linux (musllinux_1_2_x86_64), but torch ...` | musl-based distribution (e.g. Alpine): use a glibc-based one. |
 | `Cannot load the local translation libraries (OSError: [WinError 126] ...)` | Windows without the Visual C++ Redistributable: install it (see above). |
 | `not valid utf-8 (invalid byte at offset ...). Use --encoding to choose its encoding` | The SRT file is not UTF-8. Pass its encoding, e.g. `--encoding cp1252` (Western European) or `--encoding cp1251` (Cyrillic). |
-| `only SubRip (subrip) subtitles are supported` | The file has no SubRip stream (see below). Check with `srt-translator streams FILE`. |
+| `only SubRip (subrip) subtitles are supported` | The file has no SubRip stream (see below). Check with `local-srt-translator streams FILE`. |
 | `... already exists; use --force to replace` | Pass `--force` to replace it, or choose another output with `--output` / `--output-dir`. |
 | `the output file is in use; close it and retry` | Windows: another program (often a video player) has the output file open. |
 
@@ -320,7 +320,7 @@ uv run python scripts/make_fixtures.py    # regenerate the media fixtures in tes
 uv build                                  # build the sdist and wheel
 ```
 
-The integration test stores the model in `SRT_TRANSLATOR_MODELS_DIR` if set, otherwise in the usual model directory. The media fixtures are tiny synthetic files built with PyAV; [`tests/fixtures/README.md`](tests/fixtures/README.md) describes them. GitHub Actions runs every check on pull requests, on Linux, macOS and Windows with Python 3.13 and 3.14.
+The integration test stores the model in `LOCAL_SRT_TRANSLATOR_MODELS_DIR` if set, otherwise in the usual model directory. The media fixtures are tiny synthetic files built with PyAV; [`tests/fixtures/README.md`](tests/fixtures/README.md) describes them. GitHub Actions runs every check on pull requests, on Linux, macOS and Windows with Python 3.13 and 3.14.
 
 Read [`CONTRIBUTING.md`](CONTRIBUTING.md) before opening a pull request, and [`AGENTS.md`](AGENTS.md) if you work with an AI coding agent. Changes are listed in [`CHANGELOG.md`](CHANGELOG.md). Please report security issues as described in [`SECURITY.md`](SECURITY.md), and follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 

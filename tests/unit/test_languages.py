@@ -2,7 +2,7 @@
 
 import pytest
 
-from srt_translator.languages import languages_match, normalize_language
+from local_srt_translator.languages import languages_match, normalize_language
 
 # Every language whose ISO 639-2 bibliographic and terminology codes differ: (639-1, B, T).
 BIBLIOGRAPHIC_AND_TERMINOLOGY = [

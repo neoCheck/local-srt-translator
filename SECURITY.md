@@ -16,11 +16,11 @@ You should get an answer within 7 days. Once the issue is confirmed, we will agr
 
 ## Scope and security notes
 
-These are the places where srt-translator handles untrusted data or talks to the network:
+These are the places where local-srt-translator handles untrusted data or talks to the network:
 
 - **Input files.** SRT files are parsed in Python. Media files are opened with PyAV, which bundles the FFmpeg libraries, so a crafted media file can reach FFmpeg's demuxers (the video is never decoded). Keep the tool up to date to get PyAV's FFmpeg fixes.
 - **Model downloads.** On first use for a language pair, the Argos Translate package index and models are downloaded over HTTPS. The index publishes no checksums, so a downloaded package is checked for its size, a valid ZIP structure, safe paths, and the expected language pair before it is installed into the model directory.
 - **Remote translation.** With `--endpoint`, cue text and the API key are sent to that server. Use `https://` for servers that are not on your machine. The API key is never logged.
 - **No child processes.** The application never starts other programs; tests enforce this.
 
-Dependencies are audited with `pip-audit` in CI and updated by Dependabot. One advisory is deliberately ignored: **PYSEC-2026-3075** (CVE-2026-54499, an unsafe `torch.load` fallback in stanza's model loader), because srt-translator always uses the MiniSBD sentence splitter and so never loads a stanza model. [`CONTRIBUTING.md`](CONTRIBUTING.md#security-audit) explains when the ignore can be removed.
+Dependencies are audited with `pip-audit` in CI and updated by Dependabot. One advisory is deliberately ignored: **PYSEC-2026-3075** (CVE-2026-54499, an unsafe `torch.load` fallback in stanza's model loader), because local-srt-translator always uses the MiniSBD sentence splitter and so never loads a stanza model. [`CONTRIBUTING.md`](CONTRIBUTING.md#security-audit) explains when the ignore can be removed.

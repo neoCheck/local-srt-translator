@@ -26,7 +26,7 @@ body:
     id: input
     attributes:
       label: Minimal input
-      description: A short synthetic SRT snippet, or the output of `srt-translator streams FILE` for a media file.
+      description: A short synthetic SRT snippet, or the output of `local-srt-translator streams FILE` for a media file.
       render: text
   - type: dropdown
     id: mode

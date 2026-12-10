@@ -16,11 +16,11 @@ import typer
 from rich.console import Console
 from typer.testing import CliRunner
 
-from srt_translator import cli
-from srt_translator.errors import ConfigError, OutputError
-from srt_translator.media import MediaStreams, SubtitleStreamInfo
-from srt_translator.models import DownloadProgress, LanguagePair, ModelRoute, find_route
-from srt_translator.translation import DEFAULT_READ_TIMEOUT, ArgosTranslator
+from local_srt_translator import cli
+from local_srt_translator.errors import ConfigError, OutputError
+from local_srt_translator.media import MediaStreams, SubtitleStreamInfo
+from local_srt_translator.models import DownloadProgress, LanguagePair, ModelRoute, find_route
+from local_srt_translator.translation import DEFAULT_READ_TIMEOUT, ArgosTranslator
 from tests.audit import process_and_network_events
 from tests.conftest import FIXTURES_DIR
 from tests.unit.argos_fakes import FakeLibrary
@@ -88,14 +88,14 @@ def test_handle_errors_lets_other_exceptions_through() -> None:
 
 
 def test_python_dash_m_runs_cli(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    """``python -m srt_translator --help`` runs the packaged CLI."""
-    monkeypatch.setattr(sys, "argv", ["srt-translator", "--help"])
+    """``python -m local_srt_translator --help`` runs the packaged CLI."""
+    monkeypatch.setattr(sys, "argv", ["local-srt-translator", "--help"])
 
     with pytest.raises(SystemExit) as excinfo:
-        runpy.run_module("srt_translator", run_name="__main__")
+        runpy.run_module("local_srt_translator", run_name="__main__")
 
     assert excinfo.value.code == 0
-    assert "srt-translator" in capsys.readouterr().out
+    assert "local-srt-translator" in capsys.readouterr().out
 
 
 @pytest.fixture
@@ -322,12 +322,12 @@ def test_srt_options(fake_argos: FakeArgos, inputs: Path, tmp_path: Path) -> Non
 
 
 def test_srt_reads_options_from_the_environment(fake_argos: FakeArgos, inputs: Path, tmp_path: Path) -> None:
-    """``SRT_TRANSLATOR_*`` variables set the options, and command-line options take precedence."""
+    """``LOCAL_SRT_TRANSLATOR_*`` variables set the options, and command-line options take precedence."""
     models = tmp_path / "models"
     env = {
-        "SRT_TRANSLATOR_SOURCE_LANGUAGE": "de",
-        "SRT_TRANSLATOR_TARGET_LANGUAGE": "fr",
-        "SRT_TRANSLATOR_MODELS_DIR": str(models),
+        "LOCAL_SRT_TRANSLATOR_SOURCE_LANGUAGE": "de",
+        "LOCAL_SRT_TRANSLATOR_TARGET_LANGUAGE": "fr",
+        "LOCAL_SRT_TRANSLATOR_MODELS_DIR": str(models),
     }
 
     result = runner.invoke(cli.app, ["srt", "-t", "en", str(inputs / "a.srt")], env=env)
@@ -441,7 +441,7 @@ def test_endpoint_translates_remotely(
 ) -> None:
     """With ``--endpoint``, cues go to ``<endpoint>/translate`` with the API key, and Argos is not used."""
     name = "a.srt" if command == "srt" else "movie.mkv"
-    env = {"SRT_TRANSLATOR_API_KEY": API_KEY, "SRT_TRANSLATOR_MODELS_DIR": str(tmp_path / "unused")}
+    env = {"LOCAL_SRT_TRANSLATOR_API_KEY": API_KEY, "LOCAL_SRT_TRANSLATOR_MODELS_DIR": str(tmp_path / "unused")}
 
     result = runner.invoke(cli.app, [command, "--endpoint", ENDPOINT, str(inputs / name)], env=env)
 

@@ -28,7 +28,7 @@ uv run ruff check --fix                   # lint, including import sorting
 uv run mypy                               # strict type checking of src, tests and scripts
 uv run pytest --cov                       # unit tests with branch coverage (fails under 90 %)
 uv run pytest -m integration              # real Argos en→fr translation (downloads a model once)
-uv run srt-translator --help              # smoke test
+uv run local-srt-translator --help        # smoke test
 uv build                                  # build the sdist and wheel
 uv export --frozen --format requirements-txt --no-emit-project --quiet \
   | uv run pip-audit --disable-pip --require-hashes --ignore-vuln PYSEC-2026-3075 -r /dev/stdin
@@ -37,14 +37,14 @@ uv export --frozen --format requirements-txt --no-emit-project --quiet \
 
 Before every commit, `uv run pre-commit run --all-files` and `uv run pytest --cov` must pass, with coverage at or above 90 %. pre-commit only checks files Git knows about, so `git add` new files first. Never commit with failing checks, and never use `--no-verify`.
 
-The integration test is deselected by default. It stores the model in `SRT_TRANSLATOR_MODELS_DIR` if set, otherwise in the per-user model directory. GitHub Actions (`.github/workflows/ci.yml`) runs all of these checks on every pull request: a lint job, unit tests and a build on Linux, macOS and Windows with Python 3.13 and 3.14, and the integration test on each OS.
+The integration test is deselected by default. It stores the model in `LOCAL_SRT_TRANSLATOR_MODELS_DIR` if set, otherwise in the per-user model directory. GitHub Actions (`.github/workflows/ci.yml`) runs all of these checks on every pull request: a lint job, unit tests and a build on Linux, macOS and Windows with Python 3.13 and 3.14, and the integration test on each OS.
 
 ## Code rules
 
 ### Tooling
 
 - **Formatting and imports:** Ruff only. Line length 120, target Python 3.13.
-- **Linting:** Ruff with every rule enabled (`select = ["ALL"]`) and Google-style docstrings. Public modules, classes and functions in `src/`, `tests/` and `scripts/` have docstrings. The only per-file ignores are `S101` (assert) in `tests/`, `INP001` (standalone scripts) in `scripts/`, and `FBT001`/`FBT002` (Typer flags) in `src/srt_translator/cli.py`.
+- **Linting:** Ruff with every rule enabled (`select = ["ALL"]`) and Google-style docstrings. Public modules, classes and functions in `src/`, `tests/` and `scripts/` have docstrings. The only per-file ignores are `S101` (assert) in `tests/`, `INP001` (standalone scripts) in `scripts/`, and `FBT001`/`FBT002` (Typer flags) in `src/local_srt_translator/cli.py`.
 - **Types:** mypy in strict mode everywhere, plus `warn_unreachable` and the `ignore-without-code`, `redundant-expr`, `truthy-bool` and `possibly-undefined` error codes. Libraries without type information (`argostranslate`, `srt`) get a narrow `ignore_missing_imports` override and are used only behind small typed adapters, so `Any` does not spread.
 - **Suppressions:** only `# noqa: CODE  # reason` and `# type: ignore[code]  # reason`, always with a reason. Blanket `# noqa` or `# type: ignore` are rejected, and so are unused suppressions.
 - **Do not loosen the configuration to make a check pass.** Fix the code. If a configuration change is really needed, make it a separate commit whose message explains why.
@@ -113,7 +113,7 @@ These decisions were agreed with the maintainer. Do not change one without discu
 | Required dependencies | The whole local translation stack (argostranslate, and through stanza, PyTorch) is a required dependency, not an extra. `torch>=2.5` is declared directly although it is never imported, because `[tool.uv.sources]` applies only to direct dependencies, and that is what points it at the CPU-only PyTorch index. |
 | Install paths | Only `uv run` from a checkout and `uv tool install --torch-backend cpu` are supported; both give CPU-only torch. `--torch-backend` works with `uv tool` since uv 0.9.19. An install from a wheel without it pulls the CUDA build (about 5.7 GB instead of 1.4 GB on Linux). pip and pipx are unsupported for the same reason. |
 | Platforms | Linux x86_64 (glibc 2.28+), macOS 14+ on Apple Silicon, Windows x64, declared in `[tool.uv] environments` and `required-environments`. torch and onnxruntime publish no Intel macOS wheels, and only `macosx_14_0_arm64` wheels for Apple Silicon. `environments` markers cannot express a macOS version, so macOS 13 is only documented. CPU only, no `--device` option. |
-| Distribution name | `local-srt-translator`, because `srt-translator` is taken on PyPI. The command, the import package (`[tool.uv.build-backend] module-name`) and the model directory keep the `srt-translator` name. |
+| Name | `local-srt-translator` everywhere: the distribution, the command, the model directory, the import package `local_srt_translator`, and the `LOCAL_SRT_TRANSLATOR_*` environment variables. The name without `local-` is taken on PyPI. |
 | CI runners | `macos-15` instead of `macos-latest`, because no `macos-latest` runner picked up a job in three runs (GitHub's macOS arm64 capacity). Return to `macos-latest` once it is reliable. Actions are pinned to commit SHAs, and uv to the `0.13.x` line that `uv_build` allows. |
 
 ### Behaviour
@@ -128,7 +128,7 @@ These decisions were agreed with the maintainer. Do not change one without discu
 | Cue text rules | Music cues (`♪`, `♫`) and formatting-only cues are copied. Dialogue-dash lines are translated separately. Upper-case speaker labels (at most 30 characters, at least two letters, no lower case) are kept, because Argos drops them. Other lines are joined and re-wrapped to the same line count. Whole-cue or whole-line tags and leading ASS tags are restored; inner ones are dropped and counted in one warning per file. Empty cues are dropped and the rest renumbered, because `srt.compose()` cannot keep them. |
 | Batching and retries | Remote: batches bounded by `--batch-size` (32) and `--max-chars` (2000); one longer cue goes alone. Read timeout 60 s, connect 10 s; retry 429, 5xx, timeouts and connection errors up to 3 times, backing off from 1 s (doubling, at most 30 s) or per `Retry-After` (at most 120 s). Local: one cue at a time, as argostranslate has no batch API. |
 | Language pairs | Installed packages are used whenever they cover the pair, directly or through English, so no network access is needed. The package index is fetched only when something is missing, and a direct package is then preferred to a pivot. Same source and target, or an uncovered pair, is a configuration error (exit `2`). |
-| Configuration | CLI options and `SRT_TRANSLATOR_*` environment variables only, CLI first. No `.env` file. |
+| Configuration | CLI options and `LOCAL_SRT_TRANSLATOR_*` environment variables only, CLI first. No `.env` file. |
 | Exit codes | `0` success, `1` a file failed (the others continue), `2` usage or configuration error, `130` Ctrl-C. On Windows, a locked output fails that file with "close it and retry". |
 
 ### Models and storage

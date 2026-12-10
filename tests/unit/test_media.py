@@ -14,16 +14,16 @@ from av.container.streams import StreamContainer
 from hypothesis import given
 from hypothesis import strategies as st
 
-from srt_translator.errors import MediaError, NoSuitableStreamError, UnsupportedCodecError
-from srt_translator.languages import languages_match
-from srt_translator.media import (
+from local_srt_translator.errors import MediaError, NoSuitableStreamError, UnsupportedCodecError
+from local_srt_translator.languages import languages_match
+from local_srt_translator.media import (
     MediaStreams,
     SubtitleStreamInfo,
     extract_subtitles,
     probe_media,
     select_subtitle_stream,
 )
-from srt_translator.srt_io import Subtitle, make_subtitle
+from local_srt_translator.srt_io import Subtitle, make_subtitle
 
 ENGLISH = SubtitleStreamInfo(1, "subrip", language="eng", title="English")
 ENGLISH_SDH = SubtitleStreamInfo(2, "subrip", language="eng", title="English SDH", hearing_impaired=True)
@@ -185,7 +185,7 @@ def test_single_candidate_is_used_whatever_its_language() -> None:
 
 def test_selection_is_logged(caplog: pytest.LogCaptureFixture) -> None:
     """The chosen stream is logged."""
-    with caplog.at_level(logging.INFO, logger="srt_translator.media"):
+    with caplog.at_level(logging.INFO, logger="local_srt_translator.media"):
         select_subtitle_stream(media_with(*MULTI_SUBRIP), source_language="en")
 
     assert 'movie.mkv: selected stream 1: subrip, language eng, title "English"' in caplog.messages
@@ -248,7 +248,7 @@ def test_stream_index_selects_that_stream(stream: SubtitleStreamInfo) -> None:
 
 def test_stream_index_selection_is_logged(caplog: pytest.LogCaptureFixture) -> None:
     """The requested stream is logged."""
-    with caplog.at_level(logging.INFO, logger="srt_translator.media"):
+    with caplog.at_level(logging.INFO, logger="local_srt_translator.media"):
         select_subtitle_stream(media_with(*MULTI_SUBRIP), source_language="en", stream_index=4)
 
     assert 'movie.mkv: using requested stream 4: subrip, language eng, title "Signs", forced' in caplog.messages
@@ -291,7 +291,7 @@ def test_stream_index_rejects_unsupported_codec(fixtures_dir: Path, index: int, 
 
 
 OCR_HINT = "needs OCR"
-CONVERT_HINT = "then run: srt-translator srt FILE.srt"
+CONVERT_HINT = "then run: local-srt-translator srt FILE.srt"
 
 
 @pytest.mark.parametrize(
@@ -443,7 +443,7 @@ def test_cues_without_duration_end_at_the_next_cue_within_five_seconds(fixtures_
 def test_extraction_is_logged(fixtures_dir: Path, caplog: pytest.LogCaptureFixture) -> None:
     """The number of cues, and of cues without a duration, is logged at DEBUG level."""
     path = fixtures_dir / "edge_cases.mkv"
-    with caplog.at_level(logging.DEBUG, logger="srt_translator.media"):
+    with caplog.at_level(logging.DEBUG, logger="local_srt_translator.media"):
         extract_subtitles(path, source_language="en", stream_index=0)
 
     assert f"{path}: read 5 cues from stream 0 (4 without a duration)" in caplog.messages

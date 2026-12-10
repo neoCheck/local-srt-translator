@@ -46,16 +46,11 @@ Documentation = "https://github.com/neoCheck/local-srt-translator#readme"
 Changelog = "https://github.com/neoCheck/local-srt-translator/blob/master/CHANGELOG.md"
 
 [project.scripts]
-srt-translator = "srt_translator.cli:app"
+local-srt-translator = "local_srt_translator.cli:app"
 
 [build-system]
 requires = ["uv_build>=0.13,<0.14"]
 build-backend = "uv_build"
-
-[tool.uv.build-backend]
-# The distribution is named local-srt-translator because srt-translator is taken on PyPI; the import package and the
-# command keep the srt-translator name.
-module-name = "srt_translator"
 
 [tool.uv]
 # Supported platforms: torch and onnxruntime publish no Intel macOS wheels, and only
@@ -104,7 +99,7 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101"]
 "scripts/**" = ["INP001"]
-"src/srt_translator/cli.py" = ["FBT001", "FBT002"]
+"src/local_srt_translator/cli.py" = ["FBT001", "FBT002"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
@@ -135,7 +130,7 @@ markers = ["integration: real Argos translation that downloads a model (deselect
 
 [tool.coverage.run]
 branch = true
-source = ["srt_translator"]
+source = ["local_srt_translator"]
 
 [tool.coverage.report]
 fail_under = 90

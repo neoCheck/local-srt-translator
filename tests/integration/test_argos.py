@@ -1,6 +1,6 @@
 """Real English -> French translation with Argos Translate (``uv run pytest -m integration``).
 
-The first run downloads the model into the model directory: ``SRT_TRANSLATOR_MODELS_DIR`` if set, otherwise the
+The first run downloads the model into the model directory: ``LOCAL_SRT_TRANSLATOR_MODELS_DIR`` if set, otherwise the
 per-user data directory. Each test runs the CLI in a fresh Python process, as a user would, with an audit hook that
 reports every process started and every network connection opened.
 """
@@ -14,21 +14,21 @@ from pathlib import Path
 
 import pytest
 
-from srt_translator.srt_io import read_srt
+from local_srt_translator.srt_io import read_srt
 from tests.audit import AUDITED_EVENTS
 from tests.conftest import FIXTURES_DIR
 
 pytestmark = pytest.mark.integration
 
 AUDIT_PREFIX = "audit-event: "
-# Runs the CLI like ``python -m srt_translator``, reporting the audited events on stderr.
+# Runs the CLI like ``python -m local_srt_translator``, reporting the audited events on stderr.
 CHILD = f"""
 import runpy, sys
 def audit(event, args):
     if event in {sorted(AUDITED_EVENTS)!r}:
         sys.stderr.write({AUDIT_PREFIX!r} + event + "\\n")
 sys.addaudithook(audit)
-runpy.run_module("srt_translator", run_name="__main__", alter_sys=True)
+runpy.run_module("local_srt_translator", run_name="__main__", alter_sys=True)
 """
 # A first run may download the model (about 65 MB) and the sentence splitter.
 TIMEOUT = 900
@@ -44,10 +44,10 @@ Thank you very much.
 
 
 def run_cli(*args: str) -> tuple[subprocess.CompletedProcess[str], list[str]]:
-    """Run ``srt-translator`` in a fresh Python process.
+    """Run ``local-srt-translator`` in a fresh Python process.
 
-    Only ``SRT_TRANSLATOR_MODELS_DIR`` is passed on from the ``SRT_TRANSLATOR_*`` variables, so that, e.g., an
-    ``SRT_TRANSLATOR_ENDPOINT`` of the developer does not switch to remote translation.
+    Only ``LOCAL_SRT_TRANSLATOR_MODELS_DIR`` is passed on from the ``LOCAL_SRT_TRANSLATOR_*`` variables, so that,
+    e.g., a ``LOCAL_SRT_TRANSLATOR_ENDPOINT`` of the developer does not switch to remote translation.
 
     Args:
         args: The command-line arguments.
@@ -58,7 +58,7 @@ def run_cli(*args: str) -> tuple[subprocess.CompletedProcess[str], list[str]]:
     env = {
         name: value
         for name, value in os.environ.items()
-        if not name.startswith("SRT_TRANSLATOR_") or name == "SRT_TRANSLATOR_MODELS_DIR"
+        if not name.startswith("LOCAL_SRT_TRANSLATOR_") or name == "LOCAL_SRT_TRANSLATOR_MODELS_DIR"
     }
     env["PYTHONIOENCODING"] = "utf-8"
     result = subprocess.run(  # noqa: S603  # runs this Python interpreter with fixed code and test arguments

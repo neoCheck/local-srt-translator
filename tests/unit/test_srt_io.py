@@ -9,8 +9,8 @@ import srt
 from hypothesis import given
 from hypothesis import strategies as st
 
-from srt_translator.errors import ConfigError, InputError
-from srt_translator.srt_io import check_encoding, compose_srt, format_timestamp, make_subtitle, read_srt
+from local_srt_translator.errors import ConfigError, InputError
+from local_srt_translator.srt_io import check_encoding, compose_srt, format_timestamp, make_subtitle, read_srt
 
 
 def test_make_subtitle_builds_an_srt_subtitle() -> None:

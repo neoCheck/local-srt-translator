@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from srt_translator.errors import (
+from local_srt_translator.errors import (
     ConfigError,
     InputError,
     NoSuitableStreamError,
@@ -16,7 +16,7 @@ from srt_translator.errors import (
     OutputLockedError,
     TranslationError,
 )
-from srt_translator.pipeline import (
+from local_srt_translator.pipeline import (
     Job,
     check_clashes,
     check_overwrite,
@@ -28,7 +28,7 @@ from srt_translator.pipeline import (
     translate_subtitles,
     write_srt,
 )
-from srt_translator.srt_io import Subtitle, make_subtitle, read_srt
+from local_srt_translator.srt_io import Subtitle, make_subtitle, read_srt
 
 ONE_SECOND = timedelta(seconds=1)
 
