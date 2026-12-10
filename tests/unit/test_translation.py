@@ -12,9 +12,9 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from srt_translator.errors import ConfigError, TranslationError
-from srt_translator.models import LanguagePair, ModelRoute
-from srt_translator.translation import (
+from local_srt_translator.errors import ConfigError, TranslationError
+from local_srt_translator.models import LanguagePair, ModelRoute
+from local_srt_translator.translation import (
     CONNECT_TIMEOUT,
     DEFAULT_BATCH_SIZE,
     DEFAULT_MAX_CHARS,

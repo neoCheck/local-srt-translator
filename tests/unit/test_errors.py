@@ -2,7 +2,7 @@
 
 import pytest
 
-from srt_translator import errors
+from local_srt_translator import errors
 
 
 @pytest.mark.parametrize(

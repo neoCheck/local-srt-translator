@@ -18,9 +18,9 @@ from typing import Self
 
 import pytest
 
-import srt_translator
+import local_srt_translator
 
-PACKAGE_DIR = Path(srt_translator.__file__).parent
+PACKAGE_DIR = Path(local_srt_translator.__file__).parent
 SOURCES = {
     path.relative_to(PACKAGE_DIR).with_suffix("").as_posix().replace("/", "."): path.read_text(encoding="utf-8")
     for path in sorted(PACKAGE_DIR.rglob("*.py"))
@@ -59,7 +59,7 @@ PURE_IMPORTS = frozenset(
         "pathlib",
         "re",
         "srt",
-        "srt_translator.errors",
+        "local_srt_translator.errors",
         "typing",
         "unicodedata",
     }

@@ -1,8 +1,8 @@
 """Translate texts locally with Argos Translate, or remotely with a LibreTranslate-compatible HTTP API.
 
 Both translators implement :class:`Translator`. Neither starts a server: Argos runs in-process, and the remote service
-is managed by someone else. A failed translation always raises :class:`~srt_translator.errors.TranslationError`; it is
-never replaced by an empty string.
+is managed by someone else. A failed translation always raises
+:class:`~local_srt_translator.errors.TranslationError`; it is never replaced by an empty string.
 """
 
 import email.utils
@@ -17,8 +17,8 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from srt_translator.errors import ConfigError, TranslationError
-from srt_translator.models import (
+from local_srt_translator.errors import ConfigError, TranslationError
+from local_srt_translator.models import (
     ArgosLibrary,
     DownloadProgress,
     LanguagePair,

@@ -4,7 +4,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from srt_translator.text import is_music, prepare_cue, rewrap
+from local_srt_translator.text import is_music, prepare_cue, rewrap
 
 
 def translate(content: str) -> str:

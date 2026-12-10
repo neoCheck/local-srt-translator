@@ -13,7 +13,7 @@ from typing import Protocol
 
 import srt
 
-from srt_translator.errors import ConfigError, InputError
+from local_srt_translator.errors import ConfigError, InputError
 
 DEFAULT_ENCODING = "utf-8"
 _BOM = "\ufeff"

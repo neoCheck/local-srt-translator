@@ -4,21 +4,21 @@ Instructions for AI coding agents working in this repository. The agreed design 
 
 ## Project
 
-`local-srt-translator` (command `srt-translator`, package `srt_translator`) is a Python CLI that translates SubRip (`.srt`) subtitles, either from standalone files or from the SubRip stream embedded in a media file. Translation runs locally and in-process with Argos Translate by default; `--endpoint` switches to a remote LibreTranslate-compatible HTTP API.
+`local-srt-translator` (import package `local_srt_translator`) is a Python CLI that translates SubRip (`.srt`) subtitles, either from standalone files or from the SubRip stream embedded in a media file. Translation runs locally and in-process with Argos Translate by default; `--endpoint` switches to a remote LibreTranslate-compatible HTTP API.
 
 User documentation is in `README.md`, contributor rules and design decisions in `CONTRIBUTING.md`, and user-visible changes in `CHANGELOG.md` (add them under `Unreleased`).
 
 ## Layout
 
 ```text
-src/srt_translator/   application package (cli, errors, srt_io, media, translation, models, pipeline, text, languages)
-tests/unit/           fast tests, no network
-tests/integration/    real Argos translation, marked `integration`, deselected by default
-tests/fixtures/       tiny synthetic media/SRT fixtures (byte-exact, binary in git)
-scripts/              dev scripts (e.g. make_fixtures.py), never imported by src/
-examples/             synthetic example files shown in the README (checked by tests/unit/test_examples.py)
-.github/              workflows/ci.yml (lint, test matrix, integration), workflows/release.yml (v* tags only),
-                      dependabot.yml, issue forms, PR template
+src/local_srt_translator/   application package (cli, errors, srt_io, media, translation, models, pipeline, text, languages)
+tests/unit/                 fast tests, no network
+tests/integration/          real Argos translation, marked `integration`, deselected by default
+tests/fixtures/             tiny synthetic media/SRT fixtures (byte-exact, binary in git)
+scripts/                    dev scripts (e.g. make_fixtures.py), never imported by src/
+examples/                   synthetic example files shown in the README (checked by tests/unit/test_examples.py)
+.github/                    workflows/ci.yml (lint, test matrix, integration), workflows/release.yml (v* tags only),
+                            dependabot.yml, issue forms, PR template
 ```
 
 ## Commands
@@ -34,14 +34,14 @@ uv run ruff check --fix                   # lint, including import sorting (repl
 uv run mypy                               # strict type checking (src, tests, scripts)
 uv run pytest --cov                       # unit tests with branch coverage (fail under 90 %)
 uv run pytest -m integration              # real Argos en→fr test (downloads a model once)
-uv run srt-translator --help              # smoke test
+uv run local-srt-translator --help        # smoke test
 uv export --frozen --format requirements-txt --no-emit-project --quiet \
   | uv run pip-audit --disable-pip --require-hashes --ignore-vuln PYSEC-2026-3075 -r /dev/stdin
                                           # audit locked deps (ignore justified in CONTRIBUTING.md)
 uv build                                  # build sdist + wheel
 ```
 
-`pytest -m integration` stores the model in `SRT_TRANSLATOR_MODELS_DIR` if set, otherwise in the per-user model directory. CI (`.github/workflows/ci.yml`) runs these same commands on every pull request.
+`pytest -m integration` stores the model in `LOCAL_SRT_TRANSLATOR_MODELS_DIR` if set, otherwise in the per-user model directory. CI (`.github/workflows/ci.yml`) runs these same commands on every pull request.
 
 ## Before every commit
 
@@ -86,7 +86,7 @@ Every time you are asked to implement a feature or change, deliver it as a draft
 - **Linting:** Ruff `select = ["ALL"]`, Google docstring convention. Per-file ignores are limited to:
   - `tests/**`: `S101`;
   - `scripts/**`: `INP001`;
-  - `src/srt_translator/cli.py`: `FBT001`, `FBT002`.
+  - `src/local_srt_translator/cli.py`: `FBT001`, `FBT002`.
 - **Types:** mypy `strict = true` everywhere, plus `warn_unreachable` and extra error codes (see `CONTRIBUTING.md`). Untyped libraries (e.g. `argostranslate`, `srt`) get narrow `ignore_missing_imports` overrides and are used only behind small typed adapters, so `Any` does not leak.
 - **Suppressions:** only `# noqa: CODE  # reason` and `# type: ignore[code]  # reason`. No blanket `# noqa` or `# type: ignore`. Unused suppressions fail the checks.
 - **Do not loosen configuration to make checks pass.** Fix the code instead. If a config change is truly needed, make it a separate commit explaining why.

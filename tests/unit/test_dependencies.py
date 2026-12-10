@@ -6,9 +6,9 @@ import sys
 from importlib import metadata
 from pathlib import Path
 
-import srt_translator
+import local_srt_translator
 
-PACKAGE_DIR = Path(srt_translator.__file__).parent
+PACKAGE_DIR = Path(local_srt_translator.__file__).parent
 DISTRIBUTION = "local-srt-translator"
 
 
@@ -25,7 +25,7 @@ def _imported_modules() -> set[str]:
                 modules.update(alias.name.partition(".")[0] for alias in node.names)
             elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
                 modules.add(node.module.partition(".")[0])
-    return {module for module in modules if module not in sys.stdlib_module_names and module != "srt_translator"}
+    return {module for module in modules if module not in sys.stdlib_module_names and module != "local_srt_translator"}
 
 
 def _declared_dependencies() -> set[str]:

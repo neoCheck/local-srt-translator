@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from srt_translator.srt_io import compose_srt, read_srt
+from local_srt_translator.srt_io import compose_srt, read_srt
 
 EXAMPLES_DIR = Path(__file__).resolve().parents[2] / "examples"
 SAMPLE_CUES = 7
