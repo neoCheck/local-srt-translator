@@ -28,14 +28,14 @@ classifiers = [
 dependencies = [
     "argostranslate>=1.11,<2",
     "av>=19,<20",
-    "httpx>=0.28,<1",
+    "httpx>=0.29,<1",
     "platformdirs>=4",
     "rich>=13",
     "srt>=3.5,<4",
     # Not imported: pulled in by argostranslate -> stanza. Declared directly so that
     # [tool.uv.sources] can point it at the CPU-only PyTorch index.
     "torch>=2.5",
-    "typer>=0.15",
+    "typer>=0.29.3",
 ]
 
 [project.urls]
@@ -49,7 +49,7 @@ Changelog = "https://github.com/neoCheck/local-srt-translator/blob/master/CHANGE
 local-srt-translator = "local_srt_translator.cli:app"
 
 [build-system]
-requires = ["uv_build>=0.13,<0.14"]
+requires = ["uv_build>=0.13.12,<0.14"]
 build-backend = "uv_build"
 
 [tool.uv]
