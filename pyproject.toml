@@ -1,6 +1,6 @@
 [project]
 name = "local-srt-translator"
-version = "0.1.0"
+version = "1.0.0"
 description = "Translate SubRip (.srt) subtitles, standalone or embedded in media files, locally with Argos Translate."
 readme = "README.md"
 license = "MIT"
@@ -10,7 +10,7 @@ maintainers = [{ name = "neoCheck", email = "14214370+neoCheck@users.noreply.git
 keywords = ["subtitles", "srt", "subrip", "translation", "argos-translate", "libretranslate", "mkv", "offline", "cli"]
 requires-python = ">=3.13,<3.15"
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 5 - Production/Stable",
     "Environment :: Console",
     "Intended Audience :: End Users/Desktop",
     "Natural Language :: English",

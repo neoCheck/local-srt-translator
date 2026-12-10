@@ -162,4 +162,4 @@ The project follows [Semantic Versioning](https://semver.org/).
 2. Set the version with `uv version X.Y.Z` (it updates `pyproject.toml` and `uv.lock`), and merge both changes to `master`.
 3. Tag the merge commit `vX.Y.Z` and push the tag. `.github/workflows/release.yml` checks that the tag matches the version, builds the sdist and wheel, and publishes them to PyPI with trusted publishing.
 
-Before the first release, configure the trusted publisher on PyPI (see the TODO in `release.yml`).
+PyPI trusts `release.yml` with the `pypi` environment (trusted publishing), so no API token is stored. The publish job waits for the maintainer's approval of that environment.

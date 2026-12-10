@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-10
+
 The first public version: a rebuild of the original prototype script.
 
 ### Added
@@ -37,4 +39,5 @@ The first public version: a rebuild of the original prototype script.
 - A failed translation no longer produces an empty cue.
 - SRT files are parsed with a real parser instead of splitting on blank lines.
 
-[Unreleased]: https://github.com/neoCheck/local-srt-translator/commits/master
+[Unreleased]: https://github.com/neoCheck/local-srt-translator/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/neoCheck/local-srt-translator/releases/tag/v1.0.0
