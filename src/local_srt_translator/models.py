@@ -23,11 +23,11 @@ from typing import NamedTuple, Protocol
 import httpx
 import platformdirs
 
-from srt_translator.errors import ConfigError, ModelError, TranslationError
+from local_srt_translator.errors import ConfigError, ModelError, TranslationError
 
 logger = logging.getLogger(__name__)
 
-APP_NAME = "srt-translator"
+APP_NAME = "local-srt-translator"
 # Argos pivots through English when no direct package exists.
 PIVOT_LANGUAGE = "en"
 # MiniSBD splits sentences offline; Argos's default stanza splitter downloads resources.json on every pipeline load
@@ -169,7 +169,7 @@ def default_models_dir() -> Path:
     Linux.
 
     Returns:
-        For example ``~/.local/share/srt-translator`` on Linux.
+        For example ``~/.local/share/local-srt-translator`` on Linux.
     """
     return platformdirs.user_data_path(APP_NAME, appauthor=False)
 
@@ -204,7 +204,7 @@ def configure_environment(models_dir: Path) -> None:
     """Point argostranslate and its dependencies at ``models_dir``.
 
     Must run before argostranslate is first imported, because it reads its settings at import time. The variables
-    apply to the whole process, which is fine because srt-translator starts no child processes.
+    apply to the whole process, which is fine because local-srt-translator starts no child processes.
 
     Args:
         models_dir: The model directory.
@@ -253,7 +253,7 @@ def _native_library_hint() -> str:
             "Install the Microsoft Visual C++ Redistributable for x64 (winget install Microsoft.VCRedist.2015+.x64), "
             "then retry."
         )
-    return "Check the system requirements in the README, or reinstall srt-translator."
+    return "Check the system requirements in the README, or reinstall local-srt-translator."
 
 
 def find_route(pair: LanguagePair, packages: Collection[LanguagePair]) -> ModelRoute | None:

@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-from srt_translator.errors import (
+from local_srt_translator.errors import (
     ConfigError,
     InputError,
     OutputClashError,
@@ -22,10 +22,10 @@ from srt_translator.errors import (
     OutputLockedError,
     TranslationError,
 )
-from srt_translator.media import extract_subtitles
-from srt_translator.srt_io import Subtitle, compose_srt, make_subtitle
-from srt_translator.text import PreparedCue, prepare_cue
-from srt_translator.translation import DEFAULT_BATCH_SIZE, Translator
+from local_srt_translator.media import extract_subtitles
+from local_srt_translator.srt_io import Subtitle, compose_srt, make_subtitle
+from local_srt_translator.text import PreparedCue, prepare_cue
+from local_srt_translator.translation import DEFAULT_BATCH_SIZE, Translator
 
 logger = logging.getLogger(__name__)
 
@@ -236,8 +236,8 @@ def translate_subtitles(
 ) -> TranslatedCues:
     """Translate the text of each cue, keeping its timing.
 
-    The cue text rules of :mod:`srt_translator.text` apply. Empty cues are dropped and the others renumbered from 1.
-    Cues are sent to the translator ``batch_size`` at a time.
+    The cue text rules of :mod:`local_srt_translator.text` apply. Empty cues are dropped and the others renumbered from
+    1. Cues are sent to the translator ``batch_size`` at a time.
 
     Args:
         subtitles: The cues to translate.

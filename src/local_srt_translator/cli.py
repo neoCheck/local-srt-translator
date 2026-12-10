@@ -27,10 +27,10 @@ from rich.progress import (
 from rich.table import Table
 from rich.text import Text
 
-from srt_translator.errors import ConfigError, SrtTranslatorError
-from srt_translator.media import MediaStreams, probe_media
-from srt_translator.models import LanguagePair, ModelRoute, NullProgress, default_models_dir
-from srt_translator.pipeline import (
+from local_srt_translator.errors import ConfigError, SrtTranslatorError
+from local_srt_translator.media import MediaStreams, probe_media
+from local_srt_translator.models import LanguagePair, ModelRoute, NullProgress, default_models_dir
+from local_srt_translator.pipeline import (
     CueReader,
     FileResult,
     Job,
@@ -40,8 +40,8 @@ from srt_translator.pipeline import (
     plan_jobs,
     translate_file,
 )
-from srt_translator.srt_io import DEFAULT_ENCODING, check_encoding, read_srt
-from srt_translator.translation import (
+from local_srt_translator.srt_io import DEFAULT_ENCODING, check_encoding, read_srt
+from local_srt_translator.translation import (
     DEFAULT_BATCH_SIZE,
     DEFAULT_MAX_CHARS,
     DEFAULT_READ_TIMEOUT,
@@ -58,7 +58,7 @@ EXIT_USAGE = 2
 EXIT_INTERRUPTED = 130
 
 app = typer.Typer(
-    name="srt-translator",
+    name="local-srt-translator",
     help="Translate SubRip subtitles from standalone files or media containers.",
     no_args_is_help=True,
     add_completion=False,
@@ -74,9 +74,9 @@ def _print_error(exc: SrtTranslatorError) -> None:
 
 @contextmanager
 def handle_errors() -> Iterator[None]:
-    """Report srt-translator errors on stderr and exit with the matching code.
+    """Report local-srt-translator errors on stderr and exit with the matching code.
 
-    Configuration errors exit with 2, other srt-translator errors with 1, and Ctrl-C with 130.
+    Configuration errors exit with 2, other local-srt-translator errors with 1, and Ctrl-C with 130.
 
     Yields:
         Nothing; the body runs inside the error handler.
@@ -212,7 +212,7 @@ SourceLanguageOption = Annotated[
     typer.Option(
         "--source-language",
         "-s",
-        envvar="SRT_TRANSLATOR_SOURCE_LANGUAGE",
+        envvar="LOCAL_SRT_TRANSLATOR_SOURCE_LANGUAGE",
         help="Language of the subtitles, as an ISO 639-1 code.",
     ),
 ]
@@ -221,7 +221,7 @@ TargetLanguageOption = Annotated[
     typer.Option(
         "--target-language",
         "-t",
-        envvar="SRT_TRANSLATOR_TARGET_LANGUAGE",
+        envvar="LOCAL_SRT_TRANSLATOR_TARGET_LANGUAGE",
         help="Language to translate into, as an ISO 639-1 code.",
     ),
 ]
@@ -248,7 +248,7 @@ ForceOption = Annotated[bool, typer.Option("--force", "-f", help="Replace output
 EndpointOption = Annotated[
     str | None,
     typer.Option(
-        envvar="SRT_TRANSLATOR_ENDPOINT",
+        envvar="LOCAL_SRT_TRANSLATOR_ENDPOINT",
         help="Base URL of a LibreTranslate-compatible service (e.g. http://localhost:5000) to translate with, "
         "instead of translating locally with Argos Translate.",
         show_default=False,
@@ -256,12 +256,12 @@ EndpointOption = Annotated[
 ]
 ApiKeyOption = Annotated[
     str | None,
-    typer.Option(envvar="SRT_TRANSLATOR_API_KEY", help="API key for the --endpoint service.", show_default=False),
+    typer.Option(envvar="LOCAL_SRT_TRANSLATOR_API_KEY", help="API key for the --endpoint service.", show_default=False),
 ]
 TimeoutOption = Annotated[
     float,
     typer.Option(
-        envvar="SRT_TRANSLATOR_TIMEOUT",
+        envvar="LOCAL_SRT_TRANSLATOR_TIMEOUT",
         help="Seconds to wait for each --endpoint response (connecting times out after 10 s).",
         min=0.1,
     ),
@@ -269,22 +269,22 @@ TimeoutOption = Annotated[
 RetriesOption = Annotated[
     int,
     typer.Option(
-        envvar="SRT_TRANSLATOR_RETRIES",
+        envvar="LOCAL_SRT_TRANSLATOR_RETRIES",
         help="How many times to retry an --endpoint request after a timeout, connection error, HTTP 429 or 5xx.",
         min=0,
     ),
 ]
 BatchSizeOption = Annotated[
-    int, typer.Option(envvar="SRT_TRANSLATOR_BATCH_SIZE", help="Cues per translation batch.", min=1)
+    int, typer.Option(envvar="LOCAL_SRT_TRANSLATOR_BATCH_SIZE", help="Cues per translation batch.", min=1)
 ]
 MaxCharsOption = Annotated[
     int,
-    typer.Option(envvar="SRT_TRANSLATOR_MAX_CHARS", help="Maximum characters per --endpoint request.", min=1),
+    typer.Option(envvar="LOCAL_SRT_TRANSLATOR_MAX_CHARS", help="Maximum characters per --endpoint request.", min=1),
 ]
 ModelsDirOption = Annotated[
     Path | None,
     typer.Option(
-        envvar="SRT_TRANSLATOR_MODELS_DIR",
+        envvar="LOCAL_SRT_TRANSLATOR_MODELS_DIR",
         help="Directory for the translation models downloaded on first use. Defaults to the per-user data directory.",
         file_okay=False,
         show_default=False,
@@ -474,7 +474,7 @@ def srt(  # noqa: PLR0913, PLR0917  # Typer maps each command-line option to a p
         typer.Option(
             "--encoding",
             "-e",
-            envvar="SRT_TRANSLATOR_ENCODING",
+            envvar="LOCAL_SRT_TRANSLATOR_ENCODING",
             help="Text encoding of the input files, e.g. cp1252. A UTF-8 byte order mark is always accepted.",
         ),
     ] = DEFAULT_ENCODING,

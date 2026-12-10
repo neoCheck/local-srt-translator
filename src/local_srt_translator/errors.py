@@ -1,11 +1,11 @@
-"""Exception hierarchy for srt-translator.
+"""Exception hierarchy for local-srt-translator.
 
 Library modules raise these exceptions and never print or exit; ``cli.py`` maps them to messages and exit codes.
 """
 
 
 class SrtTranslatorError(Exception):
-    """Base class for every error raised by srt-translator."""
+    """Base class for every error raised by local-srt-translator."""
 
 
 class ConfigError(SrtTranslatorError):

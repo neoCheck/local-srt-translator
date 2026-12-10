@@ -18,9 +18,9 @@ import av
 from av.container import InputContainer
 from av.stream import Disposition, Stream
 
-from srt_translator.errors import MediaError, NoSuitableStreamError, UnsupportedCodecError
-from srt_translator.languages import languages_match, normalize_language
-from srt_translator.srt_io import Subtitle, format_timestamp, make_subtitle
+from local_srt_translator.errors import MediaError, NoSuitableStreamError, UnsupportedCodecError
+from local_srt_translator.languages import languages_match, normalize_language
+from local_srt_translator.srt_io import Subtitle, format_timestamp, make_subtitle
 
 if TYPE_CHECKING:
     from av.codec.context import CodecContext
@@ -38,11 +38,11 @@ _MAX_FALLBACK_DURATION = timedelta(seconds=5)
 _MICROSECONDS_PER_SECOND = 1_000_000
 _CHOOSE_HINT = "choose one with --subtitle-stream"
 _BITMAP_HINT = (
-    "Bitmap subtitles (PGS, VobSub, DVB) are images; reading them needs OCR, which srt-translator does not do."
+    "Bitmap subtitles (PGS, VobSub, DVB) are images; reading them needs OCR, which local-srt-translator does not do."
 )
 _CONVERT_HINT = (
     "To translate another subtitle format (ASS, WebVTT, mov_text, ...), convert it to an .srt file with another tool, "
-    "then run: srt-translator srt FILE.srt"
+    "then run: local-srt-translator srt FILE.srt"
 )
 
 
@@ -69,7 +69,7 @@ class SubtitleStreamInfo:
 
     @property
     def supported(self) -> bool:
-        """Whether srt-translator can translate this stream: only SubRip is supported."""
+        """Whether local-srt-translator can translate this stream: only SubRip is supported."""
         return self.codec == SUBRIP
 
     @property

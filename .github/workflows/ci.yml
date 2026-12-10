@@ -71,8 +71,8 @@ jobs:
         run: uv build
       - name: Smoke-test the CLI
         run: |
-          uv run --frozen srt-translator --help
-          uv run --frozen python -m srt_translator --help
+          uv run --frozen local-srt-translator --help
+          uv run --frozen python -m local_srt_translator --help
 
   integration:
     name: integration (${{ matrix.os }})
@@ -99,5 +99,5 @@ jobs:
           key: argos-models-v1-${{ runner.os }}-en-fr
       - name: Real Argos en->fr translation
         env:
-          SRT_TRANSLATOR_MODELS_DIR: ${{ runner.temp }}/models
+          LOCAL_SRT_TRANSLATOR_MODELS_DIR: ${{ runner.temp }}/models
         run: uv run --frozen pytest -m integration

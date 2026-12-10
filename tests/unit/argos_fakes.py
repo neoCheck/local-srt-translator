@@ -6,8 +6,8 @@ import zipfile
 from collections.abc import Callable
 from pathlib import Path
 
-from srt_translator.errors import ModelError
-from srt_translator.models import LanguagePair, SbdModel
+from local_srt_translator.errors import ModelError
+from local_srt_translator.models import LanguagePair, SbdModel
 
 INDEX_URL = "https://index.test/index.json"
 SBD_BASE_URL = "https://sbd.test/"
@@ -53,7 +53,7 @@ def index_entry(pair: LanguagePair, version: str = "1.0") -> dict[str, object]:
 
 
 class FakeLibrary:
-    """In-memory :class:`~srt_translator.models.ArgosLibrary`.
+    """In-memory :class:`~local_srt_translator.models.ArgosLibrary`.
 
     Each installed pair translates ``text`` to ``"<target>(text)"``. A pair needs the MiniSBD model of its source
     language, stored under ``sbd_dir``, unless it is listed in ``bundled_sbd``.
