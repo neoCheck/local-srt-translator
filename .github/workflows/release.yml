@@ -2,10 +2,8 @@ name: Release
 
 # Publishes to PyPI when a maintainer pushes a vX.Y.Z tag (see CONTRIBUTING.md, Releases).
 #
-# TODO (maintainer): before the first release, add a pending trusted publisher on PyPI for the
-# local-srt-translator project: owner "neoCheck", repository "local-srt-translator", workflow "release.yml",
-# environment "pypi". The "pypi" environment exists in the repository settings and requires the maintainer's
-# approval. No API token is needed or stored.
+# PyPI trusts this workflow (owner "neoCheck", repository "local-srt-translator", workflow "release.yml", environment
+# "pypi"), so no API token is needed or stored. The "pypi" environment requires the maintainer's approval.
 
 on:
   push:
