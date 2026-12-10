@@ -237,7 +237,7 @@ Cues are sent to `<endpoint>/translate` in batches of at most `--batch-size` cue
 
 ## Models, storage and offline use
 
-The first time you translate a language pair, local-srt-translator downloads its Argos model and a small sentence-splitting model (about 190 KB) with a progress bar. For English → French that is a 65.5 MB download, about 81 MB on disk. Later runs, including runs without a network connection, use the installed models and open no connection at all.
+The first time you translate a language pair, local-srt-translator downloads its Argos model and a small sentence-splitting model (about 190 KB) with a progress bar. For English → French that is a 65.5 MB download, about 81 MB on disk. Later runs, including runs without a network connection, use the installed models and open no connection at all. The telemetry that ONNX Runtime (used for sentence splitting) turns on by default is switched off.
 
 Every model and cache file goes into one directory:
 

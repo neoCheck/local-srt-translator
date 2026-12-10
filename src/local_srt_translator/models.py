@@ -33,6 +33,9 @@ PIVOT_LANGUAGE = "en"
 # MiniSBD splits sentences offline; Argos's default stanza splitter downloads resources.json on every pipeline load
 # and fails offline. Never SPACY: its model download runs pip in a subprocess.
 CHUNK_TYPE = "MINISBD"
+# onnxruntime (used by MiniSBD) has sent telemetry by default since 1.29 on Linux and macOS: on import it contacts
+# Microsoft and writes a device ID, an event database and a ``.ses`` file in the temporary directory.
+TELEMETRY_OFF = {"ORT_DISABLE_TELEMETRY": "1"}
 
 _DOWNLOAD_CHUNK_SIZE = 64 * 1024
 _PACKAGE_TYPE = "translate"
@@ -177,7 +180,8 @@ def default_models_dir() -> Path:
 def model_environment(models_dir: Path) -> dict[str, str]:
     """Return the environment variables that keep every model and cache under ``models_dir``.
 
-    They cover argostranslate, MiniSBD, onnxruntime, stanza, torch and Hugging Face.
+    They cover argostranslate, MiniSBD, onnxruntime, stanza, torch and Hugging Face, and turn off onnxruntime's
+    telemetry.
 
     Args:
         models_dir: The model directory.
@@ -197,6 +201,7 @@ def model_environment(models_dir: Path) -> dict[str, str]:
         "STANZA_RESOURCES_DIR": str(root / "stanza"),
         "TORCH_HOME": str(root / "torch"),
         "HF_HOME": str(root / "huggingface"),
+        **TELEMETRY_OFF,
     }
 
 
