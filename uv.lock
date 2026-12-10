@@ -547,6 +547,56 @@ wheels = [
 ]
 
 [[package]]
+name = "local-srt-translator"
+version = "0.1.0"
+source = { editable = "." }
+dependencies = [
+    { name = "argostranslate" },
+    { name = "av" },
+    { name = "httpx" },
+    { name = "platformdirs" },
+    { name = "rich" },
+    { name = "srt" },
+    { name = "torch", version = "2.15.0", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform != 'linux' and sys_platform != 'win32'" },
+    { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+    { name = "typer" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "hypothesis" },
+    { name = "mypy" },
+    { name = "pip-audit" },
+    { name = "pre-commit" },
+    { name = "pytest" },
+    { name = "pytest-cov" },
+    { name = "ruff" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "argostranslate", specifier = ">=1.11,<2" },
+    { name = "av", specifier = ">=19,<20" },
+    { name = "httpx", specifier = ">=0.28,<1" },
+    { name = "platformdirs", specifier = ">=4" },
+    { name = "rich", specifier = ">=13" },
+    { name = "srt", specifier = ">=3.5,<4" },
+    { name = "torch", specifier = ">=2.5", index = "https://download.pytorch.org/whl/cpu" },
+    { name = "typer", specifier = ">=0.15" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "hypothesis", specifier = ">=6.140" },
+    { name = "mypy", specifier = ">=1.18" },
+    { name = "pip-audit", specifier = ">=2.9" },
+    { name = "pre-commit", specifier = ">=4.4" },
+    { name = "pytest", specifier = ">=8.4" },
+    { name = "pytest-cov", specifier = ">=7" },
+    { name = "ruff", specifier = ">=0.14" },
+]
+
+[[package]]
 name = "markdown-it-py"
 version = "4.2.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1266,56 +1316,6 @@ name = "srt"
 version = "3.5.3"
 source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/66/b7/4a1bc231e0681ebf339337b0cd05b91dc6a0d701fa852bb812e244b7a030/srt-3.5.3.tar.gz", hash = "sha256:4884315043a4f0740fd1f878ed6caa376ac06d70e135f306a6dc44632eed0cc0", size = 28296, upload-time = "2023-03-28T02:35:44.007Z" }
-
-[[package]]
-name = "srt-translator"
-version = "0.1.0"
-source = { editable = "." }
-dependencies = [
-    { name = "argostranslate" },
-    { name = "av" },
-    { name = "httpx" },
-    { name = "platformdirs" },
-    { name = "rich" },
-    { name = "srt" },
-    { name = "torch", version = "2.15.0", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform != 'linux' and sys_platform != 'win32'" },
-    { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
-    { name = "typer" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "hypothesis" },
-    { name = "mypy" },
-    { name = "pip-audit" },
-    { name = "pre-commit" },
-    { name = "pytest" },
-    { name = "pytest-cov" },
-    { name = "ruff" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "argostranslate", specifier = ">=1.11,<2" },
-    { name = "av", specifier = ">=19,<20" },
-    { name = "httpx", specifier = ">=0.28,<1" },
-    { name = "platformdirs", specifier = ">=4" },
-    { name = "rich", specifier = ">=13" },
-    { name = "srt", specifier = ">=3.5,<4" },
-    { name = "torch", specifier = ">=2.5", index = "https://download.pytorch.org/whl/cpu" },
-    { name = "typer", specifier = ">=0.15" },
-]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "hypothesis", specifier = ">=6.140" },
-    { name = "mypy", specifier = ">=1.18" },
-    { name = "pip-audit", specifier = ">=2.9" },
-    { name = "pre-commit", specifier = ">=4.4" },
-    { name = "pytest", specifier = ">=8.4" },
-    { name = "pytest-cov", specifier = ">=7" },
-    { name = "ruff", specifier = ">=0.14" },
-]
 
 [[package]]
 name = "stanza"

@@ -1,4 +1,4 @@
-"""Tests that the code in ``src/`` keeps the architecture rules of ``plan.md``.
+"""Tests that the code in ``src/`` keeps the architecture rules in ``CONTRIBUTING.md``.
 
 The rules are checked on the syntax tree of each module, so a rule is broken as soon as the code is written, whether
 or not a test runs it:

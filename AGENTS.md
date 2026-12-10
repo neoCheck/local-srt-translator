@@ -1,23 +1,24 @@
 # AGENTS.md
 
-Instructions for AI coding agents working in this repository. `plan.md` is the authoritative plan: its **Decisions** tables take precedence over anything here. Keep this file in sync with `plan.md` and `CONTRIBUTING.md`.
+Instructions for AI coding agents working in this repository. The agreed design decisions are in the **Design decisions** section of `CONTRIBUTING.md`; they take precedence over anything here. Keep this file in sync with `CONTRIBUTING.md`.
 
 ## Project
 
-`srt-translator` is a Python CLI that translates SubRip (`.srt`) subtitles, either from standalone files or from the SubRip stream embedded in a media file. Translation runs locally and in-process with Argos Translate by default; `--endpoint` switches to a remote LibreTranslate-compatible HTTP API.
+`local-srt-translator` (command `srt-translator`, package `srt_translator`) is a Python CLI that translates SubRip (`.srt`) subtitles, either from standalone files or from the SubRip stream embedded in a media file. Translation runs locally and in-process with Argos Translate by default; `--endpoint` switches to a remote LibreTranslate-compatible HTTP API.
 
-The project is being rebuilt according to `plan.md`. Follow its **Implementation Order** one step at a time.
+User documentation is in `README.md`, contributor rules and design decisions in `CONTRIBUTING.md`, and user-visible changes in `CHANGELOG.md` (add them under `Unreleased`).
 
-## Layout (target)
+## Layout
 
 ```text
-src/srt_translator/   application package (cli, config, errors, srt_io, media, translation, models, pipeline, text, languages)
+src/srt_translator/   application package (cli, errors, srt_io, media, translation, models, pipeline, text, languages)
 tests/unit/           fast tests, no network
 tests/integration/    real Argos translation, marked `integration`, deselected by default
 tests/fixtures/       tiny synthetic media/SRT fixtures (byte-exact, binary in git)
 scripts/              dev scripts (e.g. make_fixtures.py), never imported by src/
-docs/                 spike-notes.md, open-questions.md (only while questions are open)
-.github/              workflows/ci.yml (lint, test matrix, integration), dependabot.yml
+examples/             synthetic example files shown in the README (checked by tests/unit/test_examples.py)
+.github/              workflows/ci.yml (lint, test matrix, integration), workflows/release.yml (v* tags only),
+                      dependabot.yml, issue forms, PR template
 ```
 
 ## Commands
@@ -36,7 +37,7 @@ uv run pytest -m integration              # real Argos en→fr test (downloads a
 uv run srt-translator --help              # smoke test
 uv export --frozen --format requirements-txt --no-emit-project --quiet \
   | uv run pip-audit --disable-pip --require-hashes --ignore-vuln PYSEC-2026-3075 -r /dev/stdin
-                                          # audit locked deps (ignore justified in plan.md)
+                                          # audit locked deps (ignore justified in CONTRIBUTING.md)
 uv build                                  # build sdist + wheel
 ```
 
@@ -48,11 +49,11 @@ uv build                                  # build sdist + wheel
 2. `uv run pytest --cov` passes, with coverage at or above 90 %.
 3. The commit is small, coherent, and uses a Conventional Commit message (`feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`, `ci:`, `build:`), e.g. `feat(media): extract SubRip cues with PyAV`. The `commit-msg` hook enforces this.
 
-Never commit with failing checks. Never use `--no-verify`. Commit at least once per Implementation Order step, and more often for large steps.
+Never commit with failing checks. Never use `--no-verify`. Commit at least once per coherent step, and more often for large changes.
 
 ## Pull requests
 
-Every time you are asked to implement a feature, phase, or Implementation Order step, deliver it as a draft PR:
+Every time you are asked to implement a feature or change, deliver it as a draft PR:
 
 1. Start from an up-to-date `master` and create a branch named `<type>/<short-slug>`, e.g. `feat/media-extraction` or `chore/step-2-tooling`.
 2. Do the work as small Conventional Commits on that branch (see above).
@@ -62,7 +63,7 @@ Every time you are asked to implement a feature, phase, or Implementation Order 
 
    ```markdown
    ## Summary
-   What this PR does and why (1–3 sentences; reference the plan.md step).
+   What this PR does and why (1–3 sentences; link the issue if there is one).
 
    ## Changes
    - Key change 1
@@ -84,9 +85,9 @@ Every time you are asked to implement a feature, phase, or Implementation Order 
 - **Formatting and imports:** Ruff only (`ruff format`, Ruff `I` rules). Line length 120, target `py313`.
 - **Linting:** Ruff `select = ["ALL"]`, Google docstring convention. Per-file ignores are limited to:
   - `tests/**`: `S101`;
-  - `scripts/**`: `S603`, `S607`, `INP001`;
+  - `scripts/**`: `INP001`;
   - `src/srt_translator/cli.py`: `FBT001`, `FBT002`.
-- **Types:** mypy `strict = true` everywhere, plus `warn_unreachable` and extra error codes (see `plan.md`). Untyped libraries (e.g. `argostranslate`, `srt`) get narrow `ignore_missing_imports` overrides and are used only behind small typed adapters, so `Any` does not leak.
+- **Types:** mypy `strict = true` everywhere, plus `warn_unreachable` and extra error codes (see `CONTRIBUTING.md`). Untyped libraries (e.g. `argostranslate`, `srt`) get narrow `ignore_missing_imports` overrides and are used only behind small typed adapters, so `Any` does not leak.
 - **Suppressions:** only `# noqa: CODE  # reason` and `# type: ignore[code]  # reason`. No blanket `# noqa` or `# type: ignore`. Unused suppressions fail the checks.
 - **Do not loosen configuration to make checks pass.** Fix the code instead. If a config change is truly needed, make it a separate commit explaining why.
 - **Tool upgrades:** Ruff/mypy versions come from `uv.lock`. Upgrading one is its own `build:` commit that fixes any new findings.
@@ -94,7 +95,7 @@ Every time you are asked to implement a feature, phase, or Implementation Order 
 
 ## Code conventions
 
-- Python `>=3.13,<3.15` (capped until onnxruntime ships 3.15 wheels; see `plan.md`). Use modern syntax (`X | None`, `list[str]`, `type` aliases, `pathlib`).
+- Python `>=3.13,<3.15` (capped until onnxruntime ships 3.15 wheels; see `CONTRIBUTING.md`). Use modern syntax (`X | None`, `list[str]`, `type` aliases, `pathlib`).
 - Typer options use the `Annotated[...]` style.
 - Errors: raise subclasses of `SrtTranslatorError` from `errors.py`. Library modules never print, call `sys.exit`, or raise `typer.Exit`.
 - Output: only `cli.py` writes to the console (one `rich` `Console`, errors on stderr) and maps exceptions to exit codes (`0` success, `1` a file failed, `2` usage/config error, `130` Ctrl-C).
@@ -133,4 +134,4 @@ These are enforced by the AST tests in `tests/unit/test_architecture.py` (update
 
 ## When in doubt
 
-If `plan.md` is ambiguous or contradicts what you find (e.g. a library API differs), do not guess. Record the question, context, and options in `docs/open-questions.md`, commit it (`docs: ...`), and stop to ask the maintainer. Once answered, record the decision in `plan.md` and remove the entry (delete the file when it is empty).
+If the design decisions in `CONTRIBUTING.md` are ambiguous or contradict what you find (e.g. a library API differs), do not guess. Stop and ask the maintainer, with the context and the options you see. Once answered, record the decision in `CONTRIBUTING.md` → Design decisions in the same PR.

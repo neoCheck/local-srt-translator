@@ -1,18 +1,29 @@
 [project]
-name = "srt-translator"
+name = "local-srt-translator"
 version = "0.1.0"
-description = "Add your description here"
+description = "Translate SubRip (.srt) subtitles, standalone or embedded in media files, locally with Argos Translate."
 readme = "README.md"
-authors = [
-    { name = "neoCheck", email = "14214370+neoCheck@users.noreply.github.com" }
-]
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "neoCheck", email = "14214370+neoCheck@users.noreply.github.com" }]
+maintainers = [{ name = "neoCheck", email = "14214370+neoCheck@users.noreply.github.com" }]
+keywords = ["subtitles", "srt", "subrip", "translation", "argos-translate", "libretranslate", "mkv", "offline", "cli"]
 requires-python = ">=3.13,<3.15"
 classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: End Users/Desktop",
+    "Natural Language :: English",
+    # Apple Silicon with macOS 14 or later only (see the README).
     "Operating System :: MacOS",
     "Operating System :: Microsoft :: Windows",
     "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Topic :: Multimedia :: Video",
+    "Topic :: Text Processing :: Linguistic",
 ]
 dependencies = [
     "argostranslate>=1.11,<2",
@@ -27,6 +38,13 @@ dependencies = [
     "typer>=0.15",
 ]
 
+[project.urls]
+Homepage = "https://github.com/neoCheck/local-srt-translator"
+Repository = "https://github.com/neoCheck/local-srt-translator"
+Issues = "https://github.com/neoCheck/local-srt-translator/issues"
+Documentation = "https://github.com/neoCheck/local-srt-translator#readme"
+Changelog = "https://github.com/neoCheck/local-srt-translator/blob/master/CHANGELOG.md"
+
 [project.scripts]
 srt-translator = "srt_translator.cli:app"
 
@@ -34,9 +52,14 @@ srt-translator = "srt_translator.cli:app"
 requires = ["uv_build>=0.13,<0.14"]
 build-backend = "uv_build"
 
+[tool.uv.build-backend]
+# The distribution is named local-srt-translator because srt-translator is taken on PyPI; the import package and the
+# command keep the srt-translator name.
+module-name = "srt_translator"
+
 [tool.uv]
 # Supported platforms: torch and onnxruntime publish no Intel macOS wheels, and only
-# macOS 14+ wheels for Apple Silicon (docs/spike-notes.md §1).
+# macOS 14+ wheels for Apple Silicon.
 environments = [
     "sys_platform == 'linux' and platform_machine == 'x86_64'",
     "sys_platform == 'darwin' and platform_machine == 'arm64'",
@@ -80,7 +103,7 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101"]
-"scripts/**" = ["S603", "S607", "INP001"]
+"scripts/**" = ["INP001"]
 "src/srt_translator/cli.py" = ["FBT001", "FBT002"]
 
 [tool.ruff.lint.pydocstyle]

@@ -24,7 +24,7 @@ updates:
       prefix: build
       include: scope
     groups:
-      # Ruff and mypy are left out: each upgrade is its own PR, which also fixes the new findings (plan.md).
+      # Ruff and mypy are left out: each upgrade is its own PR, which also fixes the new findings (CONTRIBUTING.md).
       runtime:
         dependency-type: production
       development:

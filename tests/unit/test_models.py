@@ -154,7 +154,7 @@ def test_model_environment_keeps_everything_under_the_models_dir(tmp_path: Path)
 
 
 def test_sentence_splitter_is_always_minisbd(tmp_path: Path) -> None:
-    """``ARGOS_CHUNK_TYPE=MINISBD`` is always set: stanza needs the network and spacy runs pip (plan.md)."""
+    """``ARGOS_CHUNK_TYPE=MINISBD`` is always set: stanza needs the network and spacy runs pip."""
     assert CHUNK_TYPE == "MINISBD"
     assert model_environment(tmp_path)["ARGOS_CHUNK_TYPE"] == "MINISBD"
 

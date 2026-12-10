@@ -1,0 +1,29 @@
+1
+00:00:01,000 --> 00:00:03,500
+Good morning. Did you sleep well?
+
+2
+00:00:04,000 --> 00:00:07,000
+I stayed up late reading
+an old book about the sea.
+
+3
+00:00:07,500 --> 00:00:10,000
+- Where are you going?
+- To the harbour.
+
+4
+00:00:10,500 --> 00:00:13,000
+<i>The boats leave at dawn.</i>
+
+5
+00:00:13,500 --> 00:00:16,000
+♪ The wind is singing ♪
+
+6
+00:00:16,500 --> 00:00:19,000
+CAPTAIN: Everyone on board, now!
+
+7
+00:00:19,500 --> 00:00:22,000
+{\an8}The storm is coming.

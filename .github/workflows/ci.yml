@@ -41,7 +41,7 @@ jobs:
       - name: Ruff format, Ruff lint, mypy and hygiene hooks
         run: uv run --frozen pre-commit run --all-files --show-diff-on-failure
       - name: Audit the locked dependencies
-        # PYSEC-2026-3075 is ignored for the reason given in plan.md (Security and dependency updates).
+        # PYSEC-2026-3075 is ignored for the reason given in CONTRIBUTING.md (Security audit).
         run: >-
           uv export --frozen --format requirements-txt --no-emit-project --quiet
           | uv run --frozen pip-audit --disable-pip --require-hashes --ignore-vuln PYSEC-2026-3075 -r /dev/stdin

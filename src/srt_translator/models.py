@@ -28,10 +28,10 @@ from srt_translator.errors import ConfigError, ModelError, TranslationError
 logger = logging.getLogger(__name__)
 
 APP_NAME = "srt-translator"
-# Argos pivots through English when no direct package exists (plan.md: Language pairs).
+# Argos pivots through English when no direct package exists.
 PIVOT_LANGUAGE = "en"
 # MiniSBD splits sentences offline; Argos's default stanza splitter downloads resources.json on every pipeline load
-# (docs/spike-notes.md §9). Never SPACY: its model download runs pip in a subprocess.
+# and fails offline. Never SPACY: its model download runs pip in a subprocess.
 CHUNK_TYPE = "MINISBD"
 
 _DOWNLOAD_CHUNK_SIZE = 64 * 1024
@@ -177,7 +177,7 @@ def default_models_dir() -> Path:
 def model_environment(models_dir: Path) -> dict[str, str]:
     """Return the environment variables that keep every model and cache under ``models_dir``.
 
-    They cover argostranslate, MiniSBD, onnxruntime, stanza, torch and Hugging Face (``docs/spike-notes.md`` §8).
+    They cover argostranslate, MiniSBD, onnxruntime, stanza, torch and Hugging Face.
 
     Args:
         models_dir: The model directory.

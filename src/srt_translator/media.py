@@ -33,7 +33,7 @@ UNKNOWN_CODEC = "unknown"
 BITMAP_CODECS = frozenset({"dvb_subtitle", "dvd_subtitle", "hdmv_pgs_subtitle", "xsub"})
 
 _READ_BUFFER_SIZE = 1024 * 1024
-# How long a cue stored without a duration lasts at most (plan.md: Cues without a duration).
+# How long a cue stored without a duration lasts at most, if no later cue ends it sooner.
 _MAX_FALLBACK_DURATION = timedelta(seconds=5)
 _MICROSECONDS_PER_SECOND = 1_000_000
 _CHOOSE_HINT = "choose one with --subtitle-stream"

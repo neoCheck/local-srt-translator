@@ -9,7 +9,7 @@ from pathlib import Path
 import srt_translator
 
 PACKAGE_DIR = Path(srt_translator.__file__).parent
-DISTRIBUTION = "srt-translator"
+DISTRIBUTION = "local-srt-translator"
 
 
 def _normalize(name: str) -> str:

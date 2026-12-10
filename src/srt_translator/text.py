@@ -1,6 +1,6 @@
 r"""Prepare cue text for translation and put the translations back together.
 
-The rules (``plan.md`` → Behaviour):
+The rules (``CONTRIBUTING.md`` → Design decisions):
 
 - Cues containing ``♪`` or ``♫`` are copied unchanged, and so are cues with nothing but formatting.
 - Leading ASS override tags (e.g. ``{\an8}``) are set aside and put back; other ASS tags are dropped.

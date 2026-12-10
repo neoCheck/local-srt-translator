@@ -1,0 +1,39 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+The first public version: a rebuild of the original prototype script.
+
+### Added
+
+- `srt-translator srt FILE...` translates standalone SRT files, with `--encoding` for inputs that are not UTF-8.
+- `srt-translator media FILE...` translates the embedded SubRip stream of media files, reading it in-process with PyAV. The stream is chosen by language, avoiding hearing-impaired and forced streams, or with `--subtitle-stream`. `--keep-source` also writes the extracted cues.
+- `srt-translator streams FILE...` lists the subtitle streams of media files and whether they are supported.
+- Local, in-process translation with Argos Translate on CPU. Models are downloaded on first use with a progress bar into one model directory (`--models-dir`), and later runs work offline. Pairs without a direct model are translated through English.
+- Remote translation with a LibreTranslate-compatible service (`--endpoint`, `--api-key`), with batching (`--batch-size`, `--max-chars`), timeouts and retries that honour `Retry-After`.
+- Subtitle-aware translation: music cues are copied unchanged, dialogue lines are translated one speaker at a time, upper-case speaker labels are kept, multiline cues are re-wrapped to the same number of lines, and whole-cue tags and leading ASS tags are kept. Each file reports how many cues lost inner formatting.
+- Several inputs per run, `--output`, `--output-dir`, `--force`, detection of inputs that would write the same output, atomic UTF-8/LF output files, progress bars, `--quiet` and `--verbose`, and exit codes `0`, `1`, `2` and `130`.
+- Configuration through `SRT_TRANSLATOR_*` environment variables.
+- Support for Linux x86_64, macOS 14 or later on Apple Silicon, and Windows x64 with Python 3.13 and 3.14, tested in CI.
+- Documentation, contribution guide, security policy, code of conduct and an MIT license.
+
+### Changed
+
+- The distribution is named `local-srt-translator`; the command is still `srt-translator`.
+- Requires Python 3.13 or 3.14.
+
+### Removed
+
+- Docker Compose and the LibreTranslate container: no server is needed for local translation.
+- The FFmpeg and FFprobe executables: subtitles are read with PyAV.
+
+### Fixed
+
+- A failed translation no longer produces an empty cue.
+- SRT files are parsed with a real parser instead of splitting on blank lines.
+
+[Unreleased]: https://github.com/neoCheck/local-srt-translator/commits/master
