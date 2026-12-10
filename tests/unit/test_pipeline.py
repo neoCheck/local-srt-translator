@@ -338,6 +338,24 @@ def test_write_srt_reports_locked_targets_on_windows(
     assert list(tmp_path.iterdir()) == []
 
 
+def test_write_srt_does_not_call_a_directory_in_use_on_windows(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Windows refuses to replace a directory with a permission error too; that is a plain write error."""
+
+    def deny(_self: Path, _target: Path) -> Path:
+        raise PermissionError(13, "denied")
+
+    target = tmp_path / "out.srt"
+    target.mkdir()
+    monkeypatch.setattr(Path, "replace", deny)
+    monkeypatch.setattr(sys, "platform", "win32")
+
+    with pytest.raises(OutputError, match=r"out\.srt: cannot write file \(denied\)") as excinfo:
+        write_srt(target, [cue(1, "Hi")])
+
+    assert not isinstance(excinfo.value, OutputLockedError)
+    assert [path.name for path in tmp_path.iterdir()] == ["out.srt"]
+
+
 def test_write_srt_removes_the_temporary_file_when_interrupted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Ctrl-C while writing leaves neither the output nor the temporary file."""
 

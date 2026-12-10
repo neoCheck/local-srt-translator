@@ -21,6 +21,7 @@ from srt_translator.errors import ConfigError, OutputError
 from srt_translator.media import MediaStreams, SubtitleStreamInfo
 from srt_translator.models import DownloadProgress, LanguagePair, ModelRoute, find_route
 from srt_translator.translation import DEFAULT_READ_TIMEOUT, ArgosTranslator
+from tests.audit import process_and_network_events
 from tests.conftest import FIXTURES_DIR
 from tests.unit.argos_fakes import FakeLibrary
 
@@ -152,14 +153,12 @@ def test_streams_continues_after_a_failing_file(fixtures_dir: Path, tmp_path: Pa
 @pytest.mark.usefixtures("wide_console")
 def test_streams_prints_metadata_literally(monkeypatch: pytest.MonkeyPatch) -> None:
     """Paths and titles that look like Rich markup are printed as they are."""
-    probed = MediaStreams(
-        Path("[red]movie[/red].mkv"), ("subtitle",), (SubtitleStreamInfo(0, "subrip", title="[Forced]"),)
-    )
+    probed = MediaStreams(Path("[red]movie.mkv"), ("subtitle",), (SubtitleStreamInfo(0, "subrip", title="[Forced]"),))
     monkeypatch.setattr(cli, "probe_media", lambda _path: probed)
 
     result = runner.invoke(cli.app, ["streams", "movie.mkv"])
 
-    assert "[red]movie[/red].mkv" in result.stdout
+    assert "[red]movie.mkv" in result.stdout
     assert "[Forced]" in result.stdout
 
 
@@ -459,46 +458,17 @@ def test_endpoint_translates_remotely(
     assert not (tmp_path / "unused").exists()
 
 
-AUDITED_EVENTS = frozenset(
-    {
-        "os.exec",
-        "os.fork",
-        "os.posix_spawn",
-        "os.spawn",
-        "os.startfile",
-        "os.system",
-        "socket.connect",
-        "socket.getaddrinfo",
-        "subprocess.Popen",
-    }
-)
-_audit_log: list[str] | None = None
-
-
-def _audit(event: str, _args: tuple[object, ...]) -> None:
-    if _audit_log is not None and event in AUDITED_EVENTS:
-        _audit_log.append(event)
-
-
-sys.addaudithook(_audit)
-
-
 @pytest.mark.usefixtures("fake_argos")
 def test_commands_need_no_executables_processes_or_network(
     inputs: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """With nothing on PATH, srt and media still work, and start no process and open no connection."""
-    global _audit_log  # noqa: PLW0603  # the audit hook cannot be removed, so it reads a module-level switch
     empty = tmp_path / "empty"
     empty.mkdir()
     monkeypatch.setenv("PATH", str(empty))
-    _audit_log = []
-    try:
+    with process_and_network_events() as events:
         srt_result = runner.invoke(cli.app, ["srt", str(inputs / "a.srt")])
         media_result = runner.invoke(cli.app, ["media", str(inputs / "movie.mkv")])
-        events = _audit_log
-    finally:
-        _audit_log = None
 
     assert (srt_result.exit_code, media_result.exit_code) == (0, 0), srt_result.output + media_result.output
     assert events == []

@@ -12,7 +12,7 @@ The decisions that came out of it are recorded in the **Decisions** tables of [`
 | Python | CPython 3.13.18 (uv-managed) and 3.14.4 |
 | Scratch project | Throw-away project in `/tmp` with the dependencies and `[tool.uv]` settings shown in [Recommended configuration](#recommended-configuration-for-step-2) |
 
-Runtime checks ran on Linux only. For macOS and Windows I checked the published wheel tags and ran `uv pip compile` / `uv sync --dry-run` with `--python-platform`. **Runtime confirmation on macOS and Windows is left to the CI matrix (step 8).**
+Runtime checks ran on Linux only. For macOS and Windows I checked the published wheel tags and ran `uv pip compile` / `uv sync --dry-run` with `--python-platform`. **Runtime confirmation on macOS and Windows is left to the CI matrix (step 8)**; see §13 for the results.
 
 ## 1. Wheel availability
 
@@ -243,6 +243,23 @@ hint: You're on Linux (`musllinux_1_2_x86_64`), but `torch` (v2.15.0+cpu) only h
 ```
 
 The longest path in these Windows wheels is 130 characters (a torch licence file), well within the 260-character limit for a normal install location.
+
+## 13. Runtime confirmation in CI (step 8)
+
+CI run [48626007432](https://github.com/neoCheck/srt_translator/actions/runs/48626007432) on PR #10 (2026-12-10), with `uv sync --locked` from `uv.lock`:
+
+| Runner | Python | Unit tests (`pytest --cov`) | `uv build`, `--help` | Integration (real Argos `en → fr`) |
+| --- | --- | --- | --- | --- |
+| `ubuntu-latest` (x86_64) | 3.13, 3.14 | 476 passed | ok | 2 passed (Python 3.14) |
+| `macos-15` (arm64) | 3.13, 3.14 | 476 passed | ok | 2 passed (Python 3.14) |
+| `windows-latest` (x86_64) | 3.13, 3.14 | 476 passed | ok | 2 passed (Python 3.14) |
+
+- The lock installs and runs on all three supported targets, including CPU-only torch from the PyTorch index on Linux and Windows.
+- The integration test downloads the models, translates a media file through the CLI in a fresh Python process, then translates again with an audit hook: the second run opens **no network connection and starts no process** on every OS, confirming §9 beyond Linux.
+- Windows runners have the Visual C++ Redistributable installed, so they do not reproduce the missing-DLL error from §12.
+- The first CI runs found two Windows-only issues, both fixed on PR #10: replacing a *directory* with `os.replace` also raises `PermissionError` on Windows, which was reported as an output file "in use"; and a test used a file name containing `/`, which Windows paths turn into `\`.
+- `macos-latest` jobs were never picked up by a runner (three runs, GitHub's macOS arm64 capacity limits), so CI pins `macos-15` (`plan.md` → CI matrix).
+- Still open: where onnxruntime writes its `Microsoft/DeveloperTools/.onnxruntime` files on macOS and Windows (§8). The tests do not check that nothing is written outside the model directory.
 
 ## Recommended configuration for step 2
 

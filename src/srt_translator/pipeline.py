@@ -315,7 +315,8 @@ def write_srt(path: Path, subtitles: Sequence[Subtitle]) -> None:
         try:
             temporary.replace(path)
         except PermissionError as exc:
-            if sys.platform == "win32":
+            # Windows also refuses to replace a directory with PermissionError; that is not a file in use.
+            if sys.platform == "win32" and not path.is_dir():
                 msg = f"{path}: the output file is in use; close it and retry"
                 raise OutputLockedError(msg) from exc
             raise

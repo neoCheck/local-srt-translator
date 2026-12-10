@@ -111,7 +111,10 @@ uv sync                              # install dependencies
 uv run pre-commit install            # enable pre-commit and commit-message hooks
 uv run pre-commit run --all-files    # format, lint, type-check
 uv run pytest --cov                  # tests with coverage
+uv run pytest -m integration         # real English -> French translation (downloads the model once)
 ```
+
+The integration test stores the model in `SRT_TRANSLATOR_MODELS_DIR` if set, otherwise in the usual model directory. GitHub Actions runs every check on pull requests, on Linux, macOS and Windows with Python 3.13 and 3.14.
 
 Tooling:
 
