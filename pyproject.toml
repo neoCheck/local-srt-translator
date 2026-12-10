@@ -28,14 +28,14 @@ classifiers = [
 dependencies = [
     "argostranslate>=1.11,<2",
     "av>=19,<20",
-    "httpx>=0.28,<1",
+    "httpx>=0.29,<1",
     "platformdirs>=4",
     "rich>=13",
     "srt>=3.5,<4",
     # Not imported: pulled in by argostranslate -> stanza. Declared directly so that
     # [tool.uv.sources] can point it at the CPU-only PyTorch index.
     "torch>=2.5",
-    "typer>=0.15",
+    "typer>=0.29.3",
 ]
 
 [project.urls]
