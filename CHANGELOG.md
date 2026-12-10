@@ -23,7 +23,7 @@ The first public version: a rebuild of the original prototype script.
 
 ### Changed
 
-- The project is named `local-srt-translator`, because the name without `local-` is taken on PyPI: the distribution, the command, the import package (`local_srt_translator`), the model directory and the `LOCAL_SRT_TRANSLATOR_*` environment variables all use it.
+- The project is named `local-srt-translator`, because the name without `local-` is taken on PyPI: the distribution, the command, the import package (`local_srt_translator`), the model directory, the `LOCAL_SRT_TRANSLATOR_*` environment variables and the base exception (`LocalSrtTranslatorError`) all use it.
 - Requires Python 3.13 or 3.14.
 
 ### Removed

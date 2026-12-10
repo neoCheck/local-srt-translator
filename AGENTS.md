@@ -97,7 +97,7 @@ Every time you are asked to implement a feature or change, deliver it as a draft
 
 - Python `>=3.13,<3.15` (capped until onnxruntime ships 3.15 wheels; see `CONTRIBUTING.md`). Use modern syntax (`X | None`, `list[str]`, `type` aliases, `pathlib`).
 - Typer options use the `Annotated[...]` style.
-- Errors: raise subclasses of `SrtTranslatorError` from `errors.py`. Library modules never print, call `sys.exit`, or raise `typer.Exit`.
+- Errors: raise subclasses of `LocalSrtTranslatorError` from `errors.py`. Library modules never print, call `sys.exit`, or raise `typer.Exit`.
 - Output: only `cli.py` writes to the console (one `rich` `Console`, errors on stderr) and maps exceptions to exit codes (`0` success, `1` a file failed, `2` usage/config error, `130` Ctrl-C).
 - Logging: other modules use `logging.getLogger(__name__)`. `--verbose` enables DEBUG. Never log the API key.
 - Never silently replace a failed translation with `""`. Never leave partial output files (write to a temp file, then `os.replace`).

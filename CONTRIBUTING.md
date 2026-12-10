@@ -52,7 +52,7 @@ The integration test is deselected by default. It stores the model in `LOCAL_SRT
 ### Code conventions
 
 - Use modern Python: `X | None`, `list[str]`, `type` aliases, `pathlib`. Typer options use the `Annotated[...]` style.
-- Library modules raise subclasses of `SrtTranslatorError` from `errors.py`. They never print, call `sys.exit`, or raise `typer.Exit`, and they log with `logging.getLogger(__name__)`. Never log the API key.
+- Library modules raise subclasses of `LocalSrtTranslatorError` from `errors.py`. They never print, call `sys.exit`, or raise `typer.Exit`, and they log with `logging.getLogger(__name__)`. Never log the API key.
 - Only `cli.py` writes to the console (one `rich` `Console`, errors on stderr) and turns exceptions into exit codes: `0` success, `1` a file failed, `2` usage or configuration error, `130` Ctrl-C.
 - Never replace a failed translation with an empty string, and never leave a partial output file: write to a temporary file, then `os.replace` it. Output files are UTF-8 without a byte order mark, with LF line endings on every OS.
 
@@ -114,7 +114,7 @@ These decisions were agreed with the maintainer. Do not change one without discu
 | Required dependencies | The whole local translation stack (argostranslate, and through stanza, PyTorch) is a required dependency, not an extra. `torch>=2.5` is declared directly although it is never imported, because `[tool.uv.sources]` applies only to direct dependencies, and that is what points it at the CPU-only PyTorch index. |
 | Install paths | Only `uv run` from a checkout and `uv tool install --torch-backend cpu` are supported; both give CPU-only torch. `--torch-backend` works with `uv tool` since uv 0.9.19. An install from a wheel without it pulls the CUDA build (about 5.7 GB instead of 1.4 GB on Linux). pip and pipx are unsupported for the same reason. |
 | Platforms | Linux x86_64 (glibc 2.28+), macOS 14+ on Apple Silicon, Windows x64, declared in `[tool.uv] environments` and `required-environments`. torch and onnxruntime publish no Intel macOS wheels, and only `macosx_14_0_arm64` wheels for Apple Silicon. `environments` markers cannot express a macOS version, so macOS 13 is only documented. CPU only, no `--device` option. |
-| Name | `local-srt-translator` everywhere: the distribution, the command, the model directory, the import package `local_srt_translator`, and the `LOCAL_SRT_TRANSLATOR_*` environment variables. The name without `local-` is taken on PyPI. |
+| Name | `local-srt-translator` everywhere: the distribution, the command, the model directory, the import package `local_srt_translator`, the `LOCAL_SRT_TRANSLATOR_*` environment variables, and the base exception `LocalSrtTranslatorError`. The name without `local-` is taken on PyPI. |
 | Merging | `.github/CODEOWNERS` makes @neoCheck the owner of every file. A ruleset on `master` requires a pull request with code-owner approval; repository admins may merge their own pull requests without it, since GitHub does not let authors approve their own pull requests. Another ruleset blocks force-pushes and deletion and requires a linear history, with no exceptions. Merge commits are disabled. |
 | CI runners | `macos-15` instead of `macos-latest`, because no `macos-latest` runner picked up a job in three runs (GitHub's macOS arm64 capacity). Return to `macos-latest` once it is reliable. Actions are pinned to commit SHAs, and uv to the `0.13.x` line that `uv_build` allows. |
 
