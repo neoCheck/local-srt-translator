@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-31
+
+Maintenance release: no code changes since 1.0.0.
+
+### Changed
+
+- Updated the locked dependencies: `av` 19.0.2 → 19.1.0, `platformdirs` 4.14.9 → 4.16.0, `torch` 2.15.0 → 2.16.0 and `typer` 0.29.3 → 0.29.5. The required ranges in `pyproject.toml` are unchanged.
+- CI now re-runs when jobs never get a hosted runner.
+- Updated the development dependencies: `hypothesis` 6.170.28 → 6.177.0, `mypy` 2.4.1 → 2.5.0 and `ruff` 0.17.6 → 0.17.8.
+
 ## [1.0.0] - 2026-12-10
 
 The first public version: a rebuild of the original prototype script.
@@ -39,5 +49,6 @@ The first public version: a rebuild of the original prototype script.
 - A failed translation no longer produces an empty cue.
 - SRT files are parsed with a real parser instead of splitting on blank lines.
 
-[Unreleased]: https://github.com/neoCheck/local-srt-translator/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/neoCheck/local-srt-translator/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/neoCheck/local-srt-translator/releases/tag/v1.0.1
 [1.0.0]: https://github.com/neoCheck/local-srt-translator/releases/tag/v1.0.0
